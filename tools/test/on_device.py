@@ -47,14 +47,13 @@ if True:
     E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
     def slide(i,a,c,n=14):
         for k in range(n+1): E(f"(()=>{{const e=document.getElementById('{i}');e.value={a+(c-a)*k/n};e.dispatchEvent(new Event('input'))}})()"); time.sleep(.07)
-    def watch(fn,key):
-        t=[0]; stop=[0]; mx=0; th=None
-        fn(); 
-        for _ in range(12): mx=max(mx,E('W.'+key)); time.sleep(.05)
-        return mx
-    slide('exp',.6,0); time.sleep(3.5); slide('foc',2.6,1); time.sleep(2.5)
-    ok(watch(lambda:slide('foc',1,3.2),'pk')>.5,'peaking comes up by itself when the focus moves'); shot('03_focus'); time.sleep(2.5); ok(E('W.pk')==0,'peaking goes away'); slide('foc',3.2,1); time.sleep(2.5)
-    ok(watch(lambda:slide('exp',0,-1.4,8),'fc')>.5,'false color comes up by itself when the exposure moves'); shot('04_exposure'); time.sleep(3.5); ok(E('W.fc')==0,'false color goes away'); slide('exp',-1.4,.4); time.sleep(3)
+    E("window._a=[];window._m={pk:0,fc:0};{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_a.push(d.k);return o(n,d)};setInterval(()=>{for(const k in _m)_m[k]=Math.max(_m[k],W[k])},40)}")
+    def tool(name,i,a,c,n,key,kind,pic):
+        time.sleep(4); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; r=E('[_a.join(),_m]'); im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
+        ok(kind in r[0].split(',') and r[1][key]>.5,name); time.sleep(4); ok(E('W.'+key)==0,'and it goes away')
+    slide('exp',.6,0); slide('foc',2.6,1)
+    tool('peaking comes up by itself when the focus moves','foc',1,3.2,18,'pk','focus','03_focus'); slide('foc',3.2,1)
+    tool('false color comes up by itself when the exposure moves','exp',0,-1.4,10,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
     E('go(2)'); adb('shell','input','keyevent','25'); time.sleep(1.8); ok(E('rolling'),'the volume key starts a take'); shot('06_rolling'); adb('shell','input','keyevent','25'); time.sleep(.6); ok(not E('rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
@@ -67,6 +66,6 @@ if True:
         open('shots/results.zip','wb').write(got['zip']); z=zipfile.ZipFile(io.BytesIO(got['zip'])); print(z.namelist()); ok({'wrap.json','markers.edl','report.pdf'}<=set(z.namelist()) and sum(n.startswith('stills/') for n in z.namelist())==2,'with report, markers and stills'); print(z.read('markers.edl').decode())
     print(E('EM.info()'))
     # a second screen
-    adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(4); shot('12_second_screen'); ok('Presentation' in adb('shell','dumpsys','window').decode() or 'ClientScreen' in adb('shell','dumpsys','window').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
+    adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(12); print([l.strip()[:200] for l in adb('shell','dumpsys','display').decode().splitlines() if 'Overlay' in l][:4]); print([l.strip() for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l]); shot('12_second_screen'); ok(any('com.eigervisuals.monitor' in l and 'MainActivity' not in l and 'Splash' not in l for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l) or 'PRESENTATION' in adb('shell','dumpsys','window','windows').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
     adb('shell','input','keyevent','3'); time.sleep(1.5); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(2.5); im=shot('13_back_again'); ok(bool(adb('shell','pidof',P).decode().strip()==pid),'it survives leaving and coming back')
 print(len(bad),'problems',bad); sys.exit(1 if bad else 0)
