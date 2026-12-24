@@ -1,6 +1,6 @@
 """Makes test sequences for AutoSense from the rendered practice pictures: focus pulls, exposure changes, and the things that must NOT trigger it."""
 import cv2, numpy as np, sys, os
-S='app/src/main/assets/sample/'; out=sys.argv[1]; os.makedirs(out,exist_ok=True); rng=np.random.default_rng(3)
+S='app/src/main/assets/sample/'; out=sys.argv[1]; os.makedirs(out,exist_ok=True); rng=np.random.default_rng(int(os.environ.get('SEED','3')))
 F=[cv2.imread(S+'f%d.jpg'%i)[...,::-1].astype('f4')/255 for i in range(5)]; HZ=30
 lin=lambda l:np.clip((10**((l-.384316)/.245281)-.064829)/5.555556,0,60)
 log=lambda a:.245281*np.log10(5.555556*np.minimum(a,4.07)+.064829)+.384316

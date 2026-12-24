@@ -31,10 +31,10 @@ final class AutoSense {
     }
     /** how far back, and from which change on it counts: coarse detail, fine detail. The second set only answers "is it still going on". */
     private static final int[] BACK = {110, 240, 480, 800}; private static final float[] COARSE = {.034f, .04f, .046f, .054f}, FINE = {.30f, .34f, .40f, .46f}, COARSE2 = {.026f, .022f, .026f, .032f}, FINE2 = {.25f, .22f, .26f, .30f};
-    private final float[] tmp = new float[TILES];
+    private final float[] tmp = new float[TILES]; private boolean sure;
     /** 2 focus is changing, 1 it probably still is, 0 no */
     private int focusing(int slot, long ms) {
-        int best = 0; float show = 0;
+        int best = 0; float show = 0; sure = false;
         for (int k = 0; k < BACK.length; k++) {
             int o = older(ms, BACK[k]); if (o < 0) break;
             for (int t = 0; t < TILES; t++) tmp[t] = mean[slot][t] - mean[o][t]; float mid = median(tmp, TILES), move = 0; for (int t = 0; t < TILES; t++) move += Math.abs(mean[slot][t] - mean[o][t] - mid); move /= TILES;
@@ -43,7 +43,8 @@ final class AutoSense {
             for (int b = 0; b < BANDS; b++) { n = 0; float e = b == 0 ? 1.2f : 3; for (int t = 0; t < TILES; t++) { float p = band[slot][b][t], q = band[o][b][t]; if (Math.max(p, q) > e) tmp[n++] = (float) Math.log((p + e) / (q + e)); } m[b] = n >= 5 ? median(tmp, n) : 0; }
             fine = Math.abs(m[0]); for (int b = 1; b < 4; b++) if (m[b] * m[b == 1 ? 2 : b - 1] > 0) a = Math.max(a, Math.min(Math.abs(m[b]), 3 * Math.abs(m[b == 1 ? 2 : b - 1])));      // two sizes next to each other must agree
             if (Math.abs(a) + fine > show) { show = a + fine; dbgMove = move; dbgDetail = show; }
-            boolean calm = move < 1.35f && Math.abs(mid) < 1.8f; if (calm && (a > COARSE[k] || fine > FINE[k])) return 2; if (a > COARSE2[k] || fine > FINE2[k]) best = 1;
+            float need = move < .8f ? 1 : move < 1.1f ? 1.5f : 2.2f;      // the more the picture moves, the clearer the sign must be
+            if (move < 1.6f && Math.abs(mid) < 1.8f && (a > COARSE[k] * need || fine > FINE[k] * need)) return 2; if (a > COARSE2[k] || fine > FINE2[k]) { best = 1; if (move < .7f) sure = true; }
         }
         return best;
     }
@@ -62,7 +63,7 @@ final class AutoSense {
             if (r == NONE && !k && zoomed(cur, far)) { if (++zoomHits >= 3) r = ZOOM; } else zoomHits = 0; if (r == NONE && ex) r = STILL_EXPOSURE; }
         if (r == EXPOSURE) { quietUntil = ms + 500; focusHits = 0; return r; }      // changing the exposure also changes detail, so focus waits
         if (r == ZOOM || fastExp > 0 || expHits > 0 || slowHits > 0) return r;
-        int f = ms > quietUntil ? focusing(slot, ms) : 0; focusHits = f == 2 ? focusHits + 1 : 0; run = f > 0 ? run + 1 : 0; trail = (trail << 1 | (f > 0 ? 1 : 0)) & 255;
+        int f = ms > quietUntil ? focusing(slot, ms) : 0; focusHits = f == 2 ? focusHits + 1 : 0; run = f == 2 || f > 0 && sure ? run + 1 : 0; trail = (trail << 1 | (f > 0 ? 1 : 0)) & 255;
         return focusHits >= 2 || run >= 5 ? FOCUS : f > 0 && Integer.bitCount(trail) >= 3 ? STILL_FOCUS : r;      // one stray sign means nothing
     }
     private byte[] before(long ms, long min, long max) { for (int k = 1; k < Math.min(n, R); k++) { int i = (n - 1 - k) % R; long d = ms - at[i]; if (d >= min) return d < max ? ring[i] : null; } return null; }
