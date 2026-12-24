@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the real APK in an emulator and uses it: practice picture, automatic tools, a shoot arriving over the network, takes, and results going back.
 set -u
-mkdir -p shots; pip install --quiet playwright numpy opencv-python-headless
+mkdir -p shots; pip install --quiet websocket-client numpy opencv-python-headless
 adb shell dumpsys package com.google.android.webview | grep versionName
 adb install -r out/*.apk || exit 1
 P=com.eigervisuals.monitor

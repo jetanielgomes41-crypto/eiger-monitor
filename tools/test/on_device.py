@@ -1,6 +1,6 @@
 import subprocess, time, json, zipfile, io, threading, http.server, sys, re
 import numpy as np, cv2
-from playwright.sync_api import sync_playwright
+import urllib.request, websocket
 P='com.eigervisuals.monitor'; bad=[]; got={}
 def adb(*a): return subprocess.run(['adb',*a],capture_output=True).stdout
 def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1)
@@ -24,8 +24,24 @@ for _ in range(60):      # the first start of the web view is slow in an emulato
 time.sleep(12); shot('01_start')
 pid=adb('shell','pidof',P).decode().strip(); ok(bool(pid),'the app is running')
 adb('forward','tcp:9222',f'localabstract:webview_devtools_remote_{pid}')
-with sync_playwright() as p:
-    b=p.chromium.connect_over_cdp('http://localhost:9222'); print([x.url for x in b.contexts[0].pages]); g=b.contexts[0].pages[0]; g.wait_for_function("typeof EM!=='undefined'&&typeof mode!=='undefined'"); E=g.evaluate
+class Page:      # the web view answers simple DevTools messages, not a whole browser connection
+    def __init__(s):
+        for _ in range(30):
+            try: t=[x for x in json.load(urllib.request.urlopen('http://localhost:9222/json',timeout=5)) if 'app.local' in x['url']]
+            except Exception as e: t=[]
+            if t: break
+            time.sleep(1)
+        print(t); s.w=websocket.create_connection(t[0]['webSocketDebuggerUrl'],suppress_origin=True,timeout=40); s.i=0
+    def ev(s,x):
+        s.i+=1; s.w.send(json.dumps({'id':s.i,'method':'Runtime.evaluate','params':{'expression':x,'returnByValue':True,'awaitPromise':True}}))
+        while True:
+            r=json.loads(s.w.recv())
+            if r.get('id')==s.i: break
+        r=r['result']
+        if 'exceptionDetails' in r: raise RuntimeError(x[:80]+' -> '+json.dumps(r['exceptionDetails'])[:400])
+        return r['result'].get('value')
+if True:
+    E=Page().ev
     print(E('EM.info()')); ok('Error' not in E('EM.info()'),'the engine reports no error')
     print('size',E('[innerWidth,innerHeight,devicePixelRatio]'))
     E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
