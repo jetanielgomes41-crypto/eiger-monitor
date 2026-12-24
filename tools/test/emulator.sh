@@ -2,12 +2,14 @@
 # Installs the real APK in an emulator and uses it: practice picture, automatic tools, a shoot arriving over the network, takes, and results going back.
 set -u
 mkdir -p shots; pip install --quiet playwright numpy opencv-python-headless
+adb shell dumpsys package com.google.android.webview | grep versionName
 adb install -r out/*.apk || exit 1
 P=com.eigervisuals.monitor
 adb shell pm grant $P android.permission.CAMERA; adb shell pm grant $P android.permission.RECORD_AUDIO
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c; (adb logcat -v time > shots/logcat.txt &)
-python3 tools/test/on_device.py; R=$?
+python3 -u tools/test/on_device.py 2>&1 | tee shots/result.txt; R=${PIPESTATUS[0]}
 adb logcat -d -v brief | grep -E "Eiger|AndroidRuntime|FATAL|DEBUG  *:|chromium.*(Error|error)" | tail -120 > shots/errors.txt
 [ $R = 0 ] || tail -60 shots/errors.txt
-rm -f shots/logcat.txt
+tail -c 300000 shots/logcat.txt | grep -iE 'eiger|chromium|WebView|cr_|ActivityTaskManager' | tail -300 > shots/log.txt; rm -f shots/logcat.txt
 exit $R

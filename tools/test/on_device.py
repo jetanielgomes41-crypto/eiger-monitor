@@ -17,11 +17,15 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s): s.send_response(200 if s.path=='/p/tok' else 404); s.end_headers(); s.path=='/p/tok' and s.wfile.write(pack.getvalue())
     def do_POST(s): got['zip']=s.rfile.read(int(s.headers['Content-Length'])); s.send_response(200); s.end_headers(); s.wfile.write(b'{}')
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8200),H).serve_forever,daemon=True).start()
-print(adb('shell','am','start','-W','-n',f'{P}/.MainActivity','--ez','practice','true','--ez','test','true').decode()); time.sleep(9); shot('01_start')
+print(adb('shell','am','start','-W','-n',f'{P}/.MainActivity','--ez','practice','true','--ez','test','true').decode()); 
+for _ in range(60):      # the first start of the web view is slow in an emulator
+    if b'webview_devtools_remote' in adb('shell','cat','/proc/net/unix'): break
+    time.sleep(1)
+time.sleep(12); shot('01_start')
 pid=adb('shell','pidof',P).decode().strip(); ok(bool(pid),'the app is running')
 adb('forward','tcp:9222',f'localabstract:webview_devtools_remote_{pid}')
 with sync_playwright() as p:
-    b=p.chromium.connect_over_cdp('http://localhost:9222'); g=b.contexts[0].pages[0]; E=g.evaluate
+    b=p.chromium.connect_over_cdp('http://localhost:9222'); print([x.url for x in b.contexts[0].pages]); g=b.contexts[0].pages[0]; g.wait_for_function("typeof EM!=='undefined'&&typeof mode!=='undefined'"); E=g.evaluate
     print(E('EM.info()')); ok('Error' not in E('EM.info()'),'the engine reports no error')
     print('size',E('[innerWidth,innerHeight,devicePixelRatio]'))
     E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
