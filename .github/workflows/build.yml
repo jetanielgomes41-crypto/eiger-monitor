@@ -15,7 +15,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - name: Logic checks
         run: |
-          curl -sSfL -o /tmp/json.jar https://repo1.maven.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 10 -o /tmp/json.jar https://repo1.maven.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar
           pip install --quiet numpy opencv-python-headless
           mkdir /tmp/jc && javac -encoding UTF-8 -d /tmp/jc -cp /tmp/json.jar app/src/main/java/com/eigervisuals/monitor/{Formats,AutoSense,TurnSense,Cube,Shoots,Edl}.java tools/test/{LogicTest,SenseTest,TurnTest}.java
           java -cp /tmp/jc:/tmp/json.jar com.eigervisuals.monitor.LogicTest
