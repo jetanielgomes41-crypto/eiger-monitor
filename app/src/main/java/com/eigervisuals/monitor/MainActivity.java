@@ -35,7 +35,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         web = new WebView(this); web.setBackgroundColor(Color.TRANSPARENT); web.setOverScrollMode(View.OVER_SCROLL_NEVER); web.setHapticFeedbackEnabled(false); web.setLongClickable(false); web.setOnLongClickListener(x -> true); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100); s.setSupportZoom(false);
         web.setWebViewClient(new Local()); web.addJavascriptInterface(new Bridge(), "EM"); f.addView(web, new FrameLayout.LayoutParams(-1, -1)); setContentView(f);
         IntentFilter i = new IntentFilter(PERM); i.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); i.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); Compat.register(this, usbEvents, i);
-        dm.registerDisplayListener(new DisplayManager.DisplayListener() { public void onDisplayAdded(int d) { screens(); } public void onDisplayRemoved(int d) { screens(); } public void onDisplayChanged(int d) { } }, ui);
+        Scan.prepare(this); dm.registerDisplayListener(new DisplayManager.DisplayListener() { public void onDisplayAdded(int d) { screens(); } public void onDisplayRemoved(int d) { screens(); } public void onDisplayChanged(int d) { } }, ui);
         if (Build.HARDWARE.contains("ranchu") && getIntent().getBooleanExtra("test", false)) WebView.setWebContentsDebuggingEnabled(true);     // only inside the test emulator
         practice = getIntent().getBooleanExtra("practice", false); if (practice) eng.practice(true); web.loadUrl(HOST + "ui/index.html"); intent(getIntent()); screens();
     }

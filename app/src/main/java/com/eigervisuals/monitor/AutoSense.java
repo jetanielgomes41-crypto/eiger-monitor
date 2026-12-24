@@ -8,24 +8,25 @@ package com.eigervisuals.monitor;
  * Input: RGBA bytes, R brightness, G fine detail, B brightest channel.
  */
 final class AutoSense {
-    static final int W = 160, H = 90, N = W * H, NONE = 0, FOCUS = 1, EXPOSURE = 2, BW = 20, BH = 15, TW = W / BW, TH = H / BH;
-    private final byte[][] ring = new byte[8][];
-    private final long[] at = new long[8];
-    private int n, focusHits, expHits;
+    static final int W = 160, H = 90, N = W * H, NONE = 0, FOCUS = 1, EXPOSURE = 2, BW = 20, BH = 15, TW = W / BW, TH = H / BH, R = 14;
+    private final byte[][] ring = new byte[R][];
+    private final long[] at = new long[R];
+    private int n, focusHits, expHits, slowHits;
     private long quietUntil;
     float clip = .97f; private float top;
     /** the last measurements, shown in the technical information */
     volatile int dbgTiles, dbgChanged, dbgMoved;
     volatile float dbgMed, dbgSpread, dbgMove, dbgDetail;
 
-    void reset() { n = 0; focusHits = expHits = 0; top = 0; clip = .97f; }
+    void reset() { n = 0; focusHits = expHits = slowHits = 0; top = 0; clip = .97f; }
 
     int push(byte[] rgba, long ms) {
-        byte[] cur = ring[n % 8]; if (cur == null) cur = ring[n % 8] = new byte[N * 4];
-        System.arraycopy(rgba, 0, cur, 0, N * 4); at[n % 8] = ms; n++;
+        byte[] cur = ring[n % R]; if (cur == null) cur = ring[n % R] = new byte[N * 4];
+        System.arraycopy(rgba, 0, cur, 0, N * 4); at[n % R] = ms; n++;
         clipLevel(cur);
         byte[] old = null;
-        for (int k = 1; k < Math.min(n, 8); k++) { int i = (n - 1 - k) % 8; long d = ms - at[i]; if (d >= 230) { if (d < 900) old = ring[i]; break; } }
+        for (int k = 1; k < Math.min(n, R); k++) { int i = (n - 1 - k) % R; long d = ms - at[i]; if (d >= 230) { if (d < 900) old = ring[i]; break; } }
+        if (slow(cur, ms)) { if (++slowHits >= 3) { quietUntil = ms + 500; return EXPOSURE; } } else slowHits = 0;
         if (old == null) return NONE;
         int[] hist = new int[511]; int used = 0; int hi = (int) ((clip - .03f) * 255);
         for (int i = 0; i < N; i++) { int a = cur[i * 4] & 255, b = old[i * 4] & 255; if ((a < 14 && b < 14) || a > hi || b > hi) continue; hist[a - b + 255]++; used++; }
@@ -58,6 +59,17 @@ final class AutoSense {
         if (expHits >= 2) { quietUntil = ms + 500; return EXPOSURE; }     // changing the exposure also changes detail, so focus waits
         if (focusHits >= 2 && ms > quietUntil) return FOCUS;
         return NONE;
+    }
+
+    /** A dial turned slowly, such as a variable ND: the same shift everywhere, seen over a longer time. */
+    private boolean slow(byte[] cur, long ms) {
+        byte[] old = null; for (int k = 1; k < Math.min(n, R); k++) { int i = (n - 1 - k) % R; long d = ms - at[i]; if (d >= 650) { if (d < 1100) old = ring[i]; break; } }
+        if (old == null) return false;
+        int hi = (int) ((clip - .03f) * 255), used = 0; int[] h = new int[511];
+        for (int i = 0; i < N; i++) { int a = cur[i * 4] & 255, b = old[i * 4] & 255; if ((a < 14 && b < 14) || a > hi || b > hi) continue; h[a - b + 255]++; used++; }
+        if (used < N / 6) return false;
+        int med = pct(h, used, .5f) - 255, q = pct(h, used, .85f) - pct(h, used, .15f);
+        return Math.abs(med) >= 4 && Math.abs(med) <= 12 && q <= Math.max(3, Math.abs(med) * .6);
     }
 
     private static float floor(byte[] c) { int[] h = new int[256]; for (int i = 0; i < N; i++) h[c[i * 4 + 1] & 255]++; return pct(h, N, .45f) * 1.3f + 1.5f; }

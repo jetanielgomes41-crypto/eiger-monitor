@@ -28,6 +28,7 @@ N=45; T=np.arange(N)/HZ
 seqs={}
 for n,(a,b,d) in {'focus_cup_to_back':(1,4,1.2),'focus_back_to_cup':(3.4,1,.8),'focus_slow':(1,2.4,2.2),'focus_small':(1,1.6,.5),'focus_near':(1.9,.1,.9)}.items(): seqs['F_'+n]=(lambda a,b,d:(stat(frame(smooth(a,b,t,.6,.6+d))) for t in T))(a,b,d)
 for n,(a,b,d) in {'stop_up':(0,1,.6),'third_click':(0,.34,.1),'two_down':(0,-2,1.2),'click_down':(.5,.16,.1)}.items(): seqs['E_'+n]=(lambda a,b,d:(stat(frame(1,smooth(a,b,t,.6,.6+d))) for t in T))(a,b,d)
+seqs['E_slow_nd']=(stat(frame(1,smooth(0,-1.4,t,.3,3))) for t in T)
 seqs['N_static']=(stat(frame(1)) for t in T)
 seqs['N_static_noisy']=(stat(frame(1,noise=.02)) for t in T)
 seqs['N_soft_static']=(stat(frame(3.2,noise=.012)) for t in T)
