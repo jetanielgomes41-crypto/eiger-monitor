@@ -82,7 +82,7 @@ if True:
     print(E('EM.info()'))
     # a take recorded on the phone
     E("start()"); E("S.rec='on';EM.settings(JSON.stringify(S))"); ok(until('src.rec===true'),'the phone will record'); E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1); print('where',E("document.getElementById('where').textContent")); E("window._s=null;{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='saved')_s=d;return o(n,d)}}")
-    E('recOn()'); time.sleep(4); shot('12b_recording'); time.sleep(4); E('recOff()'); ok(until('_s!==null',20),'the take is finished'); print(E('_s'),E('EM.info()').split(chr(10))[-6:]); time.sleep(1); shot('12c_saved')
+    E('recOn()'); time.sleep(4); shot('12b_recording'); time.sleep(4); E('recOff()'); ok(until('_s!==null',20),'the take is finished'); print('sound info',E('EM.info()')[:900]); print(E('_s'),E('EM.info()').split(chr(10))[-6:]); time.sleep(1); shot('12c_saved')
     ls=adb('shell','ls','-l','/sdcard/Movies/Eiger\\ Monitor').decode(); print(ls); adb('shell','cp','/sdcard/Movies/Eiger\\ Monitor/*.mp4','/data/local/tmp/take.mp4'); adb('pull','/data/local/tmp/take.mp4','shots/take.mp4')
     try:
         v=cv2.VideoCapture('shots/take.mp4'); n=0; fr=None
@@ -103,11 +103,11 @@ if True:
             time.sleep(1)
         print('not found',words,re.findall(r'text="([^"]+)"',x)[:40]); return None
     ls2=lambda d: adb('shell',f'cd /sdcard/{d} && ls -l').decode()
-    adb('shell','mkdir','-p','/sdcard/Drive'); E('EM.pickDrive()'); time.sleep(4); shot('12e_picker'); 
-    adb('shell','input','swipe','1200','700','1200','250','400'); time.sleep(2); shot('12e2_scrolled')
+    adb('shell','mkdir','-p','/sdcard/Drive'); adb('shell','settings','put','system','accelerometer_rotation','0'); adb('shell','settings','put','system','user_rotation','0'); E('EM.pickDrive()'); time.sleep(6); shot('12e_picker'); 
+    adb('shell','input','swipe','500','1500','500','800','600'); time.sleep(2); shot('12e2_scrolled')
     p1=tap('Drive','Show roots','Android SDK built.*','sdk_g.*',sec=15)
     if p1!='Drive': tap('Drive',sec=10)
-    p2=tap('Use this folder',sec=10); p3=tap('Allow',sec=10); time.sleep(3); shot('12f_chosen'); dn=E('EM.driveName()'); print('folder',p1,p2,p3,dn)
+    p2=tap('Use this folder',sec=10); p3=tap('Allow',sec=10); time.sleep(3); shot('12f_chosen'); adb('shell','settings','put','system','accelerometer_rotation','1'); dn=E('EM.driveName()'); print('folder',p1,p2,p3,dn)
     if dn!='Drive': adb('shell','am','force-stop','com.google.android.documentsui'); time.sleep(3)
     if dn!='Drive': print('NOT PROVEN the folder picker was not reached, copying is not checked here')
     else:

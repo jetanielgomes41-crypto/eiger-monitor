@@ -69,6 +69,7 @@ const WORDS={
 'Also copy to a drive':['Copier aussi sur un disque','Copiar também para um disco','Copiar también a un disco'],
 'A picture inside the app, to try everything without a camera.':['Une image dans l\'app, pour tout essayer sans caméra.','Uma imagem dentro da app, para experimentar tudo sem câmara.','Una imagen dentro de la app, para probarlo todo sin cámara.'],
 'A Fujifilm camera is connected in tether mode. Use its live picture and control it from here? Fujifilm says that controlling a camera from other software can end its warranty.':['Une caméra Fujifilm est branchée en mode tether. Utiliser son image en direct et la commander d\'ici ? Fujifilm dit que commander une caméra avec un autre logiciel peut annuler sa garantie.','Está ligada uma câmara Fujifilm em modo tether. Usar a imagem em direto e controlá-la daqui? A Fujifilm diz que controlar a câmara com outro software pode anular a garantia.','Hay una cámara Fujifilm conectada en modo tether. ¿Usar su imagen en directo y controlarla desde aquí? Fujifilm dice que controlar la cámara con otro software puede anular su garantía.'],
+'This take has no sound.':['Cette prise n\'a pas de son.','Este take não tem som.','Esta toma no tiene sonido.'],
 'Use it':['L\'utiliser','Usar','Usarla'],
 'Zoom':['Zoom','Zoom','Zoom'],
 'Tapping cannot move the focus over this connection.':['Toucher ne peut pas déplacer la mise au point avec cette connexion.','Tocar não consegue mudar o foco nesta ligação.','Tocar no puede mover el enfoque con esta conexión.'],
