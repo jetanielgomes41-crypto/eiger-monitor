@@ -1,7 +1,7 @@
 """Makes test sequences for AutoSense from the rendered practice pictures: focus pulls, exposure changes, and the things that must NOT trigger it."""
 import cv2, numpy as np, sys, os
 S='app/src/main/assets/sample/'; out=sys.argv[1]; os.makedirs(out,exist_ok=True); rng=np.random.default_rng(3)
-F=[cv2.imread(S+'f%d.jpg'%i)[...,::-1].astype('f4')/255 for i in range(5)]; HZ=15
+F=[cv2.imread(S+'f%d.jpg'%i)[...,::-1].astype('f4')/255 for i in range(5)]; HZ=30
 lin=lambda l:np.clip((10**((l-.384316)/.245281)-.064829)/5.555556,0,60)
 log=lambda a:.245281*np.log10(5.555556*np.minimum(a,4.07)+.064829)+.384316
 def frame(f,ev=0,T=None,extra=None,noise=.006):
@@ -24,7 +24,7 @@ def person(t):
         cx=int(-250+t*620); cv2.ellipse(x,(cx,430),(130,420),0,0,360,(.33,.28,.26),-1); cv2.circle(x,(cx,60),90,(.5,.42,.38),-1); return x
     return e
 def smooth(a,b,t,t0,t1): u=np.clip((t-t0)/(t1-t0),0,1); return a+(b-a)*(u*u*(3-2*u))
-N=45; T=np.arange(N)/HZ
+N=90; T=np.arange(N)/HZ
 seqs={}
 for n,(a,b,d) in {'focus_cup_to_back':(1,4,1.2),'focus_back_to_cup':(3.4,1,.8),'focus_slow':(1,2.4,2.2),'focus_small':(1,1.6,.5),'focus_near':(1.9,.1,.9)}.items(): seqs['F_'+n]=(lambda a,b,d:(stat(frame(smooth(a,b,t,.6,.6+d))) for t in T))(a,b,d)
 for n,(a,b,d) in {'stop_up':(0,1,.6),'third_click':(0,.34,.1),'two_down':(0,-2,1.2),'click_down':(.5,.16,.1)}.items(): seqs['E_'+n]=(lambda a,b,d:(stat(frame(1,smooth(a,b,t,.6,.6+d))) for t in T))(a,b,d)
@@ -32,7 +32,7 @@ seqs['E_slow_nd']=(stat(frame(1,smooth(0,-1.4,t,.3,3))) for t in T)
 seqs['N_static']=(stat(frame(1)) for t in T)
 seqs['N_static_noisy']=(stat(frame(1,noise=.02)) for t in T)
 seqs['N_soft_static']=(stat(frame(3.2,noise=.012)) for t in T)
-w=np.cumsum(rng.normal(0,1.1,(N,2)),0); seqs['N_handheld']=(stat(frame(1,T=w[i]*1.5)) for i in range(N))
+w=np.cumsum(rng.normal(0,.8,(N,2)),0); seqs['N_handheld']=(stat(frame(1,T=w[i]*1.5)) for i in range(N))
 seqs['N_breathing']=(stat(frame(1,T=(3*np.sin(t*2),5*np.sin(t*1.3)))) for t in T)
 seqs['N_pan']=(stat(frame(1,T=(smooth(0,500,t,.5,2.4),0))) for t in T)
 seqs['N_tilt_slow']=(stat(frame(1,T=(0,smooth(0,90,t,.4,2.8)))) for t in T)
@@ -44,5 +44,12 @@ def lamp(t):
         m=np.zeros((720,1280,1),'f4'); cv2.circle(m,(900,350),420,1,-1); m=cv2.GaussianBlur(m,(0,0),90)[...,None]; return log(lin(x)*(1+m*(1.2 if t>1 else 0)))
     return e
 seqs['N_lamp_on']=(stat(frame(1,extra=lamp(t))) for t in T)
+# lens zoom, and the compressed picture of a camera used as a webcam
+def zoomto(z,f=1): x=F[f]; m=cv2.getRotationMatrix2D((640,360),0,z); y=cv2.warpAffine(x,m,(1280,720)); return np.clip(y+rng.normal(0,.006,(720,1280,1)).astype('f4'),0,1)
+for n,(a,b,d) in {'in':(1,1.8,1.2),'out':(1.9,1.05,.8),'slow':(1,1.5,2.2)}.items(): seqs['Z_'+n]=(lambda a,b,d:(stat(zoomto(smooth(a,b,t,.6,.6+d))) for t in T))(a,b,d)
+def jpg(x,q=80): return cv2.imdecode(cv2.imencode('.jpg',(x[...,::-1]*255+.5).astype('u1'),[1,q])[1],1)[...,::-1].astype('f4')/255
+seqs['F_webcam']=(stat(jpg(frame(smooth(1,4,t,.6,1.6)))) for t in T); seqs['F_webcam_af']=(stat(jpg(frame(smooth(3.2,1,t,.6,.95)))) for t in T)
+seqs['E_webcam_click']=(stat(jpg(frame(1,smooth(0,-.67,t,.6,.8)))) for t in T); seqs['N_webcam']=(stat(jpg(frame(1))) for t in T); seqs['N_webcam_soft']=(stat(jpg(frame(3,noise=.012),70)) for t in T)
+seqs['N_webcam_pan']=(stat(jpg(frame(1,T=(smooth(0,500,t,.5,2.4),0)))) for t in T); seqs['N_webcam_person']=(stat(jpg(frame(1,extra=person(t)))) for t in T); seqs['N_webcam_hand']=(stat(jpg(frame(1,T=w[i]*1.5))) for i in range(N))
 for k,v in seqs.items(): np.stack(list(v)).tofile(f'{out}/{k}.raw')
 print(len(seqs),'sequences')

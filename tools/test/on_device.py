@@ -74,6 +74,19 @@ if True:
     if 'zip' in got:
         open('shots/results.zip','wb').write(got['zip']); z=zipfile.ZipFile(io.BytesIO(got['zip'])); print(z.namelist()); ok({'wrap.json','markers.edl','report.pdf'}<=set(z.namelist()) and sum(n.startswith('stills/') for n in z.namelist())==2,'with report, markers and stills'); print(z.read('markers.edl').decode())
     print(E('EM.info()'))
+    # a take recorded on the phone
+    E("start()"); E("S.rec='on';EM.settings(JSON.stringify(S))"); ok(until('src.rec===true'),'the phone will record'); E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1); print('where',E("document.getElementById('where').textContent")); E("window._s=null;{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='saved')_s=d;return o(n,d)}}")
+    E('recOn()'); time.sleep(4); shot('12b_recording'); time.sleep(4); E('recOff()'); ok(until('_s!==null',20),'the take is finished'); print(E('_s'),E('EM.info()').split(chr(10))[-6:]); time.sleep(1); shot('12c_saved')
+    ls=adb('shell','ls','-l','/sdcard/Movies/Eiger\\ Monitor').decode(); print(ls); adb('shell','cp','/sdcard/Movies/Eiger\\ Monitor/*.mp4','/data/local/tmp/take.mp4'); adb('pull','/data/local/tmp/take.mp4','shots/take.mp4')
+    try:
+        v=cv2.VideoCapture('shots/take.mp4'); n=0; fr=None
+        while True:
+            q,f=v.read()
+            if not q: break
+            n+=1; fr=f
+        b=open('shots/take.mp4','rb').read(); print('movie',n,'frames',None if fr is None else fr.shape,len(b),'bytes, sound',b'mp4a' in b, 'seconds',v.get(cv2.CAP_PROP_POS_MSEC)/1000); ok(n>3 and fr.shape[:2]==(720,1280) and fr.std()>8,'the movie opens and has the picture'); ok(b'mp4a' in b,'and sound'); cv2.imwrite('shots/12d_from_the_movie.jpg',fr)
+    except Exception as e: ok(False,'the movie opens: '+repr(e))
+    E("S.rec='auto';EM.settings(JSON.stringify(S))"); ok(until('src.rec===false'),'and stops recording practice when set back')
     # a second screen
     adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(12); print([l.strip()[:200] for l in adb('shell','dumpsys','display').decode().splitlines() if 'Overlay' in l][:4]); print([l.strip() for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l]); shot('12_second_screen'); ok(any('com.eigervisuals.monitor' in l and 'MainActivity' not in l and 'Splash' not in l for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l) or 'PRESENTATION' in adb('shell','dumpsys','window','windows').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
     adb('shell','input','keyevent','3'); time.sleep(1.5); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(2.5); im=shot('13_back_again'); ok(bool(adb('shell','pidof',P).decode().strip()==pid),'it survives leaving and coming back')

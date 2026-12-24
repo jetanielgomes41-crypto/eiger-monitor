@@ -8,7 +8,7 @@ src=open(os.path.join(serve.A,'ui/app.js')).read(); words=open(os.path.join(serv
 miss=[k for k in set(re.findall(r"T\('((?:[^'\\]|\\.)+)'",src))|set(re.findall(r"\bf\('([^']+)'",src))|set(re.findall(r"\"error\", \"([^\"]+)\"",java))|set(re.findall(r'return "([A-Z][^"]+\.)"',java)) if "'"+k+"':" not in words]
 assert not miss,('words without translation',miss)
 FIT="""()=>{const bad=[];const vis=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width&&r.height&&c.visibility!=='hidden'&&c.display!=='none'&&c.opacity!=='0'};
-for(const e of document.querySelectorAll('button,h2,.f>div,label,select,.pill,#name,p')){if(!vis(e))continue;const r=e.getBoundingClientRect();if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).textOverflow!=='ellipsis'&&e.clientWidth)bad.push('cut: '+(e.id||e.className)+' '+e.textContent.slice(0,40));const scr=e.closest('.scr,#rows,#list');if(r.right>innerWidth+1||r.left<-1)bad.push('outside: '+(e.id||e.textContent.slice(0,30)));if(!scr&&(r.bottom>innerHeight+1||r.top<-1))bad.push('below: '+(e.id||e.textContent.slice(0,30)))}
+for(const e of document.querySelectorAll('button,h2,.f>div,label,select,.pill,#name,#where,#rw,p')){if(!vis(e)||e.id==='rec')continue;const r=e.getBoundingClientRect();if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).textOverflow!=='ellipsis'&&e.clientWidth)bad.push('cut: '+(e.id||e.className)+' '+e.textContent.slice(0,40));const scr=e.closest('.scr,#rows,#list');if(r.right>innerWidth+1||r.left<-1)bad.push('outside: '+(e.id||e.textContent.slice(0,30)));if(!scr&&(r.bottom>innerHeight+1||r.top<-1))bad.push('below: '+(e.id||e.textContent.slice(0,30)))}
 const b=[...document.querySelectorAll('button')].filter(e=>vis(e)&&!e.closest('#stills')&&document.elementFromPoint(...(r=>[r.x+r.width/2,r.y+r.height/2])(e.getBoundingClientRect()))===e);for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){if(b[i].contains(b[j])||b[j].contains(b[i])||b[i].id==='rec'||b[j].id==='rec')continue;const p=b[i].getBoundingClientRect(),q=b[j].getBoundingClientRect();if(p.left<q.right-1&&q.left<p.right-1&&p.top<q.bottom-1&&q.top<p.bottom-1)bad.push('overlap: '+b[i].textContent.slice(0,20)+' / '+b[j].textContent.slice(0,20))}return bad}"""
 n=0; err=[]
 def run(p,w,h,lang,full):
@@ -34,8 +34,8 @@ def run(p,w,h,lang,full):
     g.goto(B+f'?lang={lang}'+ins); g.wait_for_timeout(900 if full else 500); chk('start')
     g.click('#gear'); chk('settings'); g.click('#sback')
     g.click('#packs .b'); g.wait_for_timeout(200); chk('monitor')
-    setv('foc',1); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[5]')==1,True,'peaking came up'); chk('focus'); g.wait_for_timeout(1900); eq(g.evaluate('EMT.V()[5]'),0,'peaking left')
-    setv('exp',0); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[4]')==1,True,'false color came up'); chk('exposure'); g.wait_for_timeout(3000); eq(g.evaluate('EMT.V()[4]'),0,'false color left')
+    setv('foc',1); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[5]')==1,True,'peaking came up'); chk('focus'); g.wait_for_timeout(1000); eq(g.evaluate('EMT.V()[5]'),1,'peaking stays'); g.wait_for_timeout(2300); eq(g.evaluate('EMT.V()[5]'),0,'peaking left')
+    setv('exp',0); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[4]')==1,True,'false color came up'); chk('exposure'); g.wait_for_timeout(3300); eq(g.evaluate('EMT.V()[4]'),0,'false color left')
     r=[]
     for k,d in enumerate((w*.4,w*.4,w*.4,-w*.4,-w*.4,-w*.4,-w*.4,-w*.4)):
         sw(d); r.append(T())
@@ -49,7 +49,7 @@ def run(p,w,h,lang,full):
         # a short touch must not record
         if k==0: q=g.locator('#rec').bounding_box(); g.mouse.move(q['x']+30,q['y']+30); g.mouse.down(); g.wait_for_timeout(90); g.mouse.up(); g.wait_for_timeout(60); eq(g.is_visible('#roll'),False,'short touch')
         rec(1150)
-        if k==0: chk('rolling'); g.evaluate("EMev('sound',{t:'The sound clipped.'})")
+        if k==0: chk('rolling'); eq(g.is_visible('#rw'),True,'says where it is saved'); g.evaluate("EMev('sound',{t:'The sound clipped.'})")
         g.click('#rec'); g.wait_for_timeout(80)
         if k==0: chk('take'); eq(g.is_visible('#tkflag'),True,'sound warning'); g.click('#again'); rec(); g.click('#rec'); eq(g.is_visible('#tkflag'),False,'warning gone')
         g.click('#good'); g.wait_for_timeout(150)
@@ -62,11 +62,17 @@ def run(p,w,h,lang,full):
     if w>h: g.click('#vert'); eq(g.is_visible('#vert'),False,'message closed')
     g.click('#turn'); eq(G()[5],3,'turned by hand'); g.set_viewport_size({'width':h,'height':w}); chk('phone_turned'); eq(G()[4],w>h,'the picture follows the phone'); g.set_viewport_size({'width':w,'height':h})
     g.evaluate("EMev('turn',{q:1})"); eq(G()[5],0,'upright again'); g.evaluate("EMev('shape',{v:true})"); chk('vertical_hdmi'); eq(round(G()[2]*w/(G()[3]*h),2),.56,'vertical hdmi fills'); g.evaluate("EMev('shape',{v:false})"); g.evaluate("EMev('back',{})"); g.click('#asky')
+    # where a take is saved, and touch to focus
+    g.evaluate('EMT.src(true,true,true,true)'); g.click('[data-p="0"]'); chk('check_phone'); g.click('#chkok'); g.wait_for_timeout(250); rec(1150); chk('saving'); ph=g.inner_text('#rw')
+    bx=g.locator('#pic').bounding_box(); g.mouse.click(bx['x']+bx['width']*.3,bx['y']+bx['height']*.6); g.wait_for_timeout(60); eq(g.is_visible('#fbox'),True,'focus box'); tp=[x for x in g.evaluate('CALLS') if x[0]=='tap'][-1]; eq([round(tp[1],1),round(tp[2],1)],[.3,.6],'the place'); g.wait_for_timeout(300); eq(g.get_attribute('#fbox','class'),'ok','in focus')
+    g.click('#rec'); g.wait_for_timeout(300); chk('saved'); eq('48' in g.inner_text('#tksave'),True,'saved'); g.click('#again'); g.wait_for_timeout(200)
+    g.evaluate("EMev('auto',{k:'zoom'})"); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[5]')==1,True,'peaking on zoom'); g.evaluate('EMT.src(true,true,false,false)'); rec(400); chk('camera_only'); eq(g.inner_text('#rw')!=ph,True,'says that the phone does not save'); g.click('#rec'); g.click('#again')
+    rec(300); g.evaluate("EMT.cam({on:true,model:'X-H2',battery:80,fps:0,movie:true,tap:true})"); g.evaluate("EMev('movie',{on:true,ok:false})"); chk('camera_failed'); eq(g.get_attribute('#rw','class'),'bad','camera did not start'); g.click('#rec'); g.click('#again'); g.evaluate("EMT.cam({on:false})"); bx=g.locator('#pic').bounding_box(); g.mouse.click(bx['x']+bx['width']*.4,bx['y']+bx['height']*.5); g.wait_for_timeout(100); eq(g.is_visible('#toast'),True,'says when it cannot focus'); chk('cannot'); g.evaluate("EMev('back',{})"); g.click('#asky')
     # without an adapter, and with a real camera
     g.goto(B+f'?lang={lang}&src=none&empty'+ins); g.wait_for_timeout(300); chk('noadapter'); g.click('#multi'); g.click('[data-p="0"]'); chk('noPicture'); g.evaluate('EMT.src(true,true)'); chk('check'); g.click('#chkok'); g.wait_for_timeout(100); eq(g.is_visible('#hud'),True,'in the monitor'); g.evaluate("EMT.src(false,true)"); chk('lost'); c.close()
 with P() as p:
     br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    for a in [(832,384,'en',True),(832,384,'pt',False),(832,384,'fr',False),(832,384,'es',False),(683,384,'fr',False),(960,600,'pt',False),(1280,720,'en',False),(384,832,'en',True),(384,832,'pt',False),(384,832,'fr',False),(384,832,'es',False),(360,640,'fr',False),(600,960,'pt',False)]:
+    for a in [(832,384,'en',True),(832,384,'pt',False),(832,384,'fr',False),(832,384,'es',False),(683,384,'fr',False),(960,600,'pt',False),(1280,720,'en',False),(384,832,'en',True),(384,832,'pt',False),(384,832,'fr',False),(384,832,'es',False),(360,640,'fr',False),(600,960,'pt',False)][int(os.environ.get('PART','0'))::int(os.environ.get('PARTS','1'))]:
         try: run(p,*a)
         except Exception as e: err.append((a,repr(e)[:300]))
     br.close()

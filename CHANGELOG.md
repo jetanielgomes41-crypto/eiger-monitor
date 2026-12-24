@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.2.0: recording on the phone, touch to focus, faster tools
+- The tools that appear by themselves come up sooner, stay longer (short, normal or long in Settings), and also come when you zoom.
+- The phone can record the picture it receives, with sound, into the gallery (album Eiger Monitor). Automatic does this when the picture comes straight from the camera by USB, where nothing else may be saving it.
+- The record button always says where a take is saved, the ready check says it before the first take, and a take that could not be saved is announced.
+- The red frame while recording pulses slowly.
+- Fujifilm cameras in USB tether mode: live picture without an adapter, touch to focus and, where the camera lists the command, starting and stopping a movie on its card.
+- Webcams that offer a focus region follow the touch as well.
+
 ## V1.1.0: vertical
 - The screen turns with the phone, also when the phone's own rotation is locked, and stays as it is during a take. Settings can fix it horizontal or vertical.
 - The app notices when the camera is put on its side, turns the picture upright and says that the phone can be turned. One button corrects it by hand.

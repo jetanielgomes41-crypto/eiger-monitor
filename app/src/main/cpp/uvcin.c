@@ -97,3 +97,16 @@ JNIEXPORT jlong JNICALL Java_com_eigervisuals_monitor_Uvc_take(JNIEnv *e, jclass
 JNIEXPORT jlongArray JNICALL Java_com_eigervisuals_monitor_Uvc_counts(JNIEnv *e, jclass c, jlong h) {
   In *s = (In *)(intptr_t)h; jlong v[3] = {s->frames, s->late, s->bad}; jlongArray a = (*e)->NewLongArray(e, 3); (*e)->SetLongArrayRegion(e, a, 0, 3, v); return a;
 }
+
+/* A camera connected as a webcam may offer controls. Bit 21 is the region of interest: where it focuses and meters. */
+JNIEXPORT jlong JNICALL Java_com_eigervisuals_monitor_Uvc_can(JNIEnv *e, jclass c, jlong h) {
+  In *s = (In *)(intptr_t)h; const uvc_input_terminal_t *t = uvc_get_camera_terminal(s->dev); return t ? (jlong)t->bmControls : 0;
+}
+JNIEXPORT jint JNICALL Java_com_eigervisuals_monitor_Uvc_region(JNIEnv *e, jclass c, jlong h, jfloat x, jfloat y) {
+  In *s = (In *)(intptr_t)h; const uvc_input_terminal_t *t = uvc_get_camera_terminal(s->dev); if (!t) return -1;
+  uint8_t mx[10], d[10]; int r = uvc_get_ctrl(s->dev, t->bTerminalID, 0x14, mx, 10, UVC_GET_MAX); if (r < 10) return r < 0 ? r : -2;
+  int bottom = mx[4] | mx[5] << 8, right = mx[6] | mx[7] << 8, w = right / 8, hh = bottom / 8, l = (int)(x * right) - w / 2, tp = (int)(y * bottom) - hh / 2;
+  if (l < 0) l = 0; if (tp < 0) tp = 0; if (l + w > right) l = right - w; if (tp + hh > bottom) tp = bottom - hh;
+  int v[5] = {tp, l, tp + hh, l + w, (mx[8] | mx[9] << 8) & 0x0008}; for (int i = 0; i < 5; i++) { d[i * 2] = v[i] & 255; d[i * 2 + 1] = v[i] >> 8; }
+  return uvc_set_ctrl(s->dev, t->bTerminalID, 0x14, d, 10);
+}

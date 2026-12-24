@@ -1,4 +1,5 @@
 <resources>
     <usb-device class="14"/>
     <usb-device class="239" subclass="2" protocol="1"/>
+    <usb-device vendor-id="1227"/>
 </resources>

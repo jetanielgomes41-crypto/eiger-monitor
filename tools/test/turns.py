@@ -6,7 +6,7 @@ def view(ang,f=1,ev=0,dx=0,dy=0,z=1,pic=None):
     x=F[f] if pic is None else pic; big=cv2.copyMakeBorder(x,560,560,280,280,cv2.BORDER_REFLECT)
     m=cv2.getRotationMatrix2D((920+dx,920+dy),ang,z); m[0,2]+=640-920-dx; m[1,2]+=360-920-dy
     y=cv2.warpAffine(big,m,(1280,720)); return np.clip((log(lin(y)*2**ev) if ev else y)+rng.normal(0,.006,(720,1280,1)).astype('f4'),0,1)
-T=np.arange(90)/HZ; q={}
+HZ=15; T=np.arange(90)/HZ; q={}
 roll=lambda a,b,t0,d,**k:(stat(view(smooth(a,b,t,t0,t0+d),**k)) for t in T)
 q['R_roll_right']=roll(0,90,2,.8); q['L_roll_left']=roll(0,-90,2,.8); q['R_slow']=roll(0,90,1.5,2.5); q['R_other_focus']=roll(0,90,2,1,f=3); q['R_not_exact']=roll(2,86,2,1)
 # taken off the plate and put back on its side: another place, another height, a hand in front

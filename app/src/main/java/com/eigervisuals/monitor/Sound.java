@@ -1,7 +1,7 @@
 package com.eigervisuals.monitor;
 import android.media.*;
 import android.os.Build;
-/** Listens to the sound that comes with the picture while a take runs. Only looks for two problems and never records anything. */
+/** Listens to the sound that comes with the picture while a take runs. Looks for two problems, and hands the sound on when the phone records. */
 final class Sound {
     interface Out { void problem(String t); }
     private volatile boolean run; private final Out out; private final AudioManager am; volatile String info = "";
@@ -12,10 +12,13 @@ final class Sound {
         private int clip, run; private long heard, total; private double peak;
         String push(short[] b, int n, int rate) { double s = 0; for (int i = 0; i < n; i++) { int v = Math.abs((int) b[i]); s += (double) v * v; peak = Math.max(peak, v); if (v >= 32600) { if (++run == 3) clip++; } else run = 0; } total += n; double rms = Math.sqrt(s / Math.max(1, n)); if (rms > 26) heard += n; return clip >= 3 ? "The sound clipped." : total > rate * 3L && heard < total / 50 ? "No sound from the camera." : ""; }
     }
-    void start() {
-        AudioDeviceInfo d = usb(am); if (d == null || run) return; run = true;
-        new Thread(() -> { AudioRecord r = null; try { int rate = 48000, ch = AudioFormat.CHANNEL_IN_STEREO, n = Math.max(9600, AudioRecord.getMinBufferSize(rate, ch, AudioFormat.ENCODING_PCM_16BIT)); r = new AudioRecord(9 /* UNPROCESSED */, rate, ch, AudioFormat.ENCODING_PCM_16BIT, n * 2); r.setPreferredDevice(d); r.startRecording(); short[] b = new short[4800]; Judge j = new Judge(); String last = "";
-            while (run) { int k = r.read(b, 0, b.length); if (k <= 0) break; String t = j.push(b, k, rate * 2); if (!t.isEmpty() && !t.equals(last)) { last = t; out.problem(t); } } info = "sound ok"; } catch (Exception e) { info = "sound: " + e; } finally { run = false; if (r != null) try { r.release(); } catch (Exception ignored) { } } }, "sound").start();
+    interface Pcm { void pcm(short[] b, int n, int rate, int ch); }
+    /** sink: the recorder, or null. Without sound over USB the recorder gets the phone's own microphone. */
+    void start(Pcm sink, boolean judge) {
+        AudioDeviceInfo d = usb(am); if ((d == null && sink == null) || run) return; run = true;
+        th = new Thread(() -> { AudioRecord r = null; try { int rate = 48000, ch = AudioFormat.CHANNEL_IN_STEREO, n = Math.max(9600, AudioRecord.getMinBufferSize(rate, ch, AudioFormat.ENCODING_PCM_16BIT)); r = new AudioRecord(d != null ? 9 /* UNPROCESSED */ : MediaRecorder.AudioSource.CAMCORDER, rate, ch, AudioFormat.ENCODING_PCM_16BIT, n * 2); if (d != null) r.setPreferredDevice(d); r.startRecording(); short[] b = new short[4800]; Judge j = new Judge(); String last = "";
+            while (run) { int k = r.read(b, 0, b.length); if (k <= 0) break; if (sink != null) sink.pcm(b, k, rate, 2); if (!judge || d == null) continue; String t = j.push(b, k, rate * 2); if (!t.isEmpty() && !t.equals(last)) { last = t; out.problem(t); } } info = d == null ? "sound from the phone" : "sound from USB"; } catch (Exception e) { info = "sound: " + e; } finally { run = false; if (r != null) try { r.release(); } catch (Exception ignored) { } } }, "sound"); th.start();
     }
-    void stop() { run = false; }
+    private Thread th;
+    void stop() { run = false; Thread t = th; if (t != null && t != Thread.currentThread()) try { t.join(1500); } catch (InterruptedException ignored) { } }
 }

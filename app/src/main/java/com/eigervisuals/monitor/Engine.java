@@ -12,10 +12,10 @@ final class Engine implements Uvc.Cb {
     interface Out { void auto(int kind); void turned(int quarter); void shape(boolean vertical); void started(Formats.F f); void failed(String why); }
     private final Context ctx; private final Out out; private final HandlerThread th; final Handler h;
     private EGLDisplay dpy; private EGLContext egl; private EGLConfig cfg; private EGLSurface pb;
-    private final EGLSurface[] win = new EGLSurface[2]; private final int[] ww = new int[2], wh = new int[2];       // the phone, the client screen
-    private int pIn, pView, pStat, pSample, pWave, vbo, vao, vaoW, texA, texB, logT, logF, stT0, stF0, lutT, emptyLut, lutN;
+    private final EGLSurface[] win = new EGLSurface[3]; private final int[] ww = new int[3], wh = new int[3];       // the phone, the client screen, the recorder
+    private int pIn, pView, pStat, pSample, pWave, pCopy, vbo, vao, vaoW, texA, texB, logT, logF, stT0, stF0, lutT, emptyLut, lutN;
     private final Map<Integer, Map<String, Integer>> loc = new HashMap<>();
-    private int W = 1920, H = 1080; private boolean haveFrame;
+    private int W = 1920, H = 1080; private volatile boolean haveFrame;
     private int fmt = -1, tw, thh; private boolean full; private String range = "auto"; private int fullHits, seen;
     private long uvc; private ByteBuffer[] bufs; private List<Formats.F> tries; private Formats.F now; private byte[] jpg; private Bitmap bmp;
     private boolean sample; private final int[] sTex = new int[5]; float foc = 2.6f, exp = .6f;
@@ -40,11 +40,12 @@ final class Engine implements Uvc.Cb {
     private void init() {
         dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); int[] v = new int[2]; EGL14.eglInitialize(dpy, v, 0, v, 1);
         int[] at = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE};
-        EGLConfig[] c = new EGLConfig[1]; EGL14.eglChooseConfig(dpy, at, 0, c, 0, 1, v, 0); cfg = c[0];
+        EGLConfig[] c = new EGLConfig[1]; int[] ar = Arrays.copyOf(at, at.length + 2); ar[at.length - 1] = 0x3142; ar[at.length] = 1; ar[at.length + 1] = EGL14.EGL_NONE;      // a surface that can also be recorded
+        if (!EGL14.eglChooseConfig(dpy, ar, 0, c, 0, 1, v, 0) || v[0] < 1) EGL14.eglChooseConfig(dpy, at, 0, c, 0, 1, v, 0); cfg = c[0];
         egl = EGL14.eglCreateContext(dpy, cfg, EGL14.EGL_NO_CONTEXT, new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE}, 0);
         pb = EGL14.eglCreatePbufferSurface(dpy, cfg, new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0); EGL14.eglMakeCurrent(dpy, pb, pb, egl);
         gpu = GLES20.glGetString(GLES20.GL_RENDERER);
-        pIn = prog("fbo.vert", "in.frag"); pSample = prog("fbo.vert", "sample.frag"); pStat = prog("fbo.vert", "stat.frag"); pView = prog("quad.vert", "view.frag"); pWave = prog("wave.vert", "wave.frag");
+        pIn = prog("fbo.vert", "in.frag"); pSample = prog("fbo.vert", "sample.frag"); pStat = prog("fbo.vert", "stat.frag"); pView = prog("quad.vert", "view.frag"); pWave = prog("wave.vert", "wave.frag"); pCopy = prog("quad.vert", "copy.frag");
         int[] x = new int[1]; GLES20.glGenBuffers(1, x, 0); vbo = x[0]; FloatBuffer f = ByteBuffer.allocateDirect(24).order(ByteOrder.nativeOrder()).asFloatBuffer(); f.put(new float[]{-1, -1, 3, -1, -1, 3}).flip();
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo); GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, 24, f, GLES20.GL_STATIC_DRAW);
         GLES30.glGenVertexArrays(1, x, 0); vao = x[0]; GLES30.glBindVertexArray(vao); GLES20.glEnableVertexAttribArray(0); GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, 0);
@@ -74,7 +75,34 @@ final class Engine implements Uvc.Cb {
     void view(float a, float b, float p, float d, float fc, float pk, float zx, float zy) { h.removeCallbacks(redraw); this.a = a; this.b = b; this.p = p; this.d = d; this.fc = fc; this.pk = pk; this.zx = zx; this.zy = zy; h.post(redraw); }
     private final Runnable redraw = () -> { try { draw(); } catch (Throwable t) { err = String.valueOf(t); } };
     static float[] map(int turn, float cw, float ch) { switch (turn & 3) { case 1: return new float[]{0, ch, -cw, 0}; case 2: return new float[]{-cw, 0, 0, -ch}; case 3: return new float[]{0, -ch, cw, 0}; default: return new float[]{cw, 0, 0, ch}; } }
-    void frame(float x, float y, float w, float hh, boolean tall, int turn, float cw, float ch, float fw, float fh, float aspect) { post(() -> { rx = x; ry = y; rw = w; rh = hh; this.tall = tall; m = map(turn, cw, ch); mc = map(turn, fw, fh); still = aspect; draw(); }); }
+    void frame(float x, float y, float w, float hh, boolean tall, int turn, float cw, float ch, float fw, float fh, float aspect) { post(() -> { rx = x; ry = y; rw = w; rh = hh; this.tall = tall; turnNow = turn & 3; m = map(turn, cw, ch); mc = map(turn, fw, fh); still = aspect; draw(); }); }
+    private int turnNow; private Rec rec; private float[] mr;
+    /** size of a recording: the full picture, upright */
+    int[] recSize() { int w = W & ~1, hh = H & ~1; return turnNow % 2 == 1 ? new int[]{hh, w} : new int[]{w, hh}; }
+    boolean picture() { return haveFrame; }
+    int rate() { Formats.F f = now; return f != null ? f.fps : 30; }
+    void recTo(Rec r) { final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1); h.post(() -> { try { rec = null; drop(2); if (r != null) { win[2] = EGL14.eglCreateWindowSurface(dpy, cfg, r.surface, new int[]{EGL14.EGL_NONE}, 0); ww[2] = r.w; wh[2] = r.h; int t = turnNow; if ((t % 2 == 1) != (r.h > r.w)) t = r.h > r.w ? 1 : 0; mr = map(t, 1, 1); rec = r; } } catch (Throwable t) { err = String.valueOf(t); } finally { l.countDown(); } }); try { l.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { } }
+    private void film() { Rec r = rec; if (r == null || win[2] == null) return; if (!EGL14.eglMakeCurrent(dpy, win[2], win[2], egl)) { drop(2); return; } GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); GLES30.glBindVertexArray(vao); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glViewport(0, 0, r.w, r.h); GLES20.glUseProgram(pCopy); bind(0, logT); GLES20.glUniform1i(u(pCopy, "T"), 0); GLES20.glUniform4fv(u(pCopy, "M"), 1, mr, 0); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); EGLExt.eglPresentationTimeANDROID(dpy, win[2], r.now()); EGL14.eglSwapBuffers(dpy, win[2]); }
+    /** a touch on the shown picture (0..1) as a place in the camera's own picture */
+    float[] at(float x, float y, boolean punched) { if (punched) { x = Math.max(.2f, Math.min(.8f, zx)) + (x - .5f) / 2.5f; y = Math.max(.2f, Math.min(.8f, zy)) + (y - .5f) / 2.5f; } float[] k = m; x -= .5f; y -= .5f; float a = .5f + k[0] * x + k[1] * y, b = .5f + k[2] * x + k[3] * y; if (direct && bw > 0) { a = (a * W - (W - bw) / 2) / bw; b = (b * H - (H - bh) / 2) / bh; } return new float[]{clamp(a), clamp(b)}; }
+    private static float clamp(float v) { return Math.max(0, Math.min(1, v)); }
+    /** what the camera itself says it can do over a video connection, and moving its focus where it can */
+    volatile long camCan; void focus(float x, float y) { h.post(() -> { if (uvc != 0 && (camCan & 1L << 21) != 0) { int r = Uvc.region(uvc, x, y); if (r < 0) err = "focus " + r; } }); }
+
+    /* ---------- pictures that arrive one by one, from a Fujifilm camera in tether mode ---------- */
+    private final java.util.concurrent.atomic.AtomicReference<byte[]> single = new java.util.concurrent.atomic.AtomicReference<>(); private volatile boolean direct;
+    void direct(boolean on) { direct = on; single.set(null); post(() -> { if (on) { sample = false; h.removeCallbacks(tick); haveFrame = false; now = null; fps = 0; frames = 0; sense.reset(); turns.reset(); } else if (uvc == 0 && !sample) { haveFrame = false; now = null; draw(); } }); }
+    void jpeg(byte[] b) { if (direct && single.getAndSet(b) == null) h.post(oneFrame); }
+    private final Runnable oneFrame = () -> { try { one(); } catch (Throwable t) { err = String.valueOf(t); } };
+    private void one() { byte[] b = single.getAndSet(null); if (b == null || !direct || uvc != 0) return; if (!jpeg(b, b.length, true)) return; boolean first = !haveFrame; toLog(); if (first) out.started(now); frameDone(); }
+    /** Decodes into the first texture. A picture of another shape is put in the middle of a 16:9 one. */
+    private boolean jpeg(byte[] d, int len, boolean own) {
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inMutable = true; o.inBitmap = bmp; Bitmap m; try { m = BitmapFactory.decodeByteArray(d, 0, len, o); } catch (IllegalArgumentException e) { bmp = null; o.inBitmap = null; m = BitmapFactory.decodeByteArray(d, 0, len, o); }
+        if (m == null) return false; bmp = m; int w = m.getWidth(), hh = m.getHeight(), cw = Math.max(w, Math.round(hh * 16 / 9f)), chh = Math.round(cw * 9 / 16f);
+        if (own && (now == null || W != cw || H != chh)) { size(cw, chh); now = new Formats.F("USB", 2, w, hh, 30); } if (own) { bw = w; bh = hh; }
+        bind(0, texA); GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, m, 0); fmt = 2; full = !"limited".equals(range); GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W); GLES20.glUniform1i(u(pIn, "fmt"), fmt); GLES20.glUniform1f(u(pIn, "full"), full ? 1 : 0); return true;
+    }
+    private int bw, bh;
     void curve(String k, String r) { post(() -> { range = r == null ? "auto" : r; full = "full".equals(range) || ("auto".equals(range) && full); fullHits = seen = 0; int[] m; switch (k == null ? "" : k) { case "flog2": m = new int[]{0, 1}; break; case "flog": m = new int[]{1, 1}; break; case "slog3": m = new int[]{2, 2}; break; case "clog3": m = new int[]{3, 3}; break; case "vlog": m = new int[]{4, 4}; break; case "nlog": m = new int[]{5, 1}; break; case "rec709": m = new int[]{6, 5}; break; default: m = new int[]{0, 0}; } realCurve = m[0]; realGam = GAM[m[1]]; sense.reset(); turns.reset(); draw(); }); }
     private int realCurve; private float[] realGam = GAM[0];
     void lut(Cube c) { post(() -> { if (lutT != emptyLut) GLES20.glDeleteTextures(1, new int[]{lutT}, 0); lutT = emptyLut; lutN = 0; if (c != null) { int[] x = new int[1]; GLES20.glGenTextures(1, x, 0); lutT = x[0]; GLES20.glActiveTexture(GLES20.GL_TEXTURE1); GLES20.glBindTexture(GLES30.GL_TEXTURE_3D, lutT); lutPar(); GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGB16F, c.n, c.n, c.n, 0, GLES20.GL_RGB, GLES30.GL_HALF_FLOAT, c.rgb); lutN = c.n; } draw(); }); }
@@ -84,10 +112,10 @@ final class Engine implements Uvc.Cb {
         size(1280, 720); sense.reset(); turns.reset(); sample = true; fps = 0; frames = 0; h.removeCallbacks(tick); h.post(tick); } else { sample = false; h.removeCallbacks(tick); haveFrame = uvc != 0 && haveFrame; draw(); } }); }
     void sampleSet(float f, float e) { foc = f; exp = e; }
     private final Runnable tick = new Runnable() { public void run() { if (!sample) return; h.postDelayed(this, 33); try { float f = Math.max(0, Math.min(3.999f, foc)); int i = (int) f; GLES20.glUseProgram(pSample); bind(0, sTex[i]); bind(1, sTex[i + 1]); GLES20.glUniform1i(u(pSample, "A"), 0); GLES20.glUniform1i(u(pSample, "B"), 1); GLES20.glUniform1f(u(pSample, "m"), f - i); GLES20.glUniform1f(u(pSample, "r"), sampleTurn); GLES20.glUniform1f(u(pSample, "g"), (float) Math.pow(2, exp)); toLog(); frameDone(); } catch (Throwable t) { err = String.valueOf(t); } } };
-    private void toLog() { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, logF); GLES20.glViewport(0, 0, W, H); GLES30.glBindVertexArray(vao); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); haveFrame = true; }
+    private void toLog() { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, logF); GLES20.glViewport(0, 0, W, H); if (direct && bw > 0) { GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT); GLES20.glViewport((W - bw) / 2, (H - bh) / 2, bw, bh); } GLES30.glBindVertexArray(vao); GLES20.glDisable(GLES20.GL_BLEND); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); haveFrame = true; }
 
     /* ---------- the capture adapter ---------- */
-    void open(int fd) { post(() -> { if (uvc != 0) return; sample = false; h.removeCallbacks(tick); long x = Uvc.open(fd, this); if (x <= 0 && x > -200) { out.failed("open " + x); return; } uvc = x; String s = Uvc.formats(uvc); allFormats = s; tries = Formats.ranked(s); next(); }); }
+    void open(int fd) { post(() -> { if (uvc != 0) return; sample = false; h.removeCallbacks(tick); long x = Uvc.open(fd, this); if (x <= 0 && x > -200) { out.failed("open " + x); return; } uvc = x; camCan = Uvc.can(uvc); String s = Uvc.formats(uvc); allFormats = s; tries = Formats.ranked(s); next(); }); }
     volatile String allFormats = "";
     private void next() {
         while (tries != null && !tries.isEmpty()) { Formats.F f = tries.remove(0); int cap = Math.max(f.w * f.h * 2, 4 << 20); bufs = new ByteBuffer[3]; for (int i = 0; i < 3; i++) bufs[i] = ByteBuffer.allocateDirect(cap).order(ByteOrder.nativeOrder()); int r = Uvc.start(uvc, f.code, f.w, f.h, f.fps, bufs);
@@ -101,8 +129,7 @@ final class Engine implements Uvc.Cb {
         if (uvc == 0 || now == null) return; long r = Uvc.take(uvc); if (r < 0) return; ByteBuffer d = bufs[(int) (r & 3)]; int len = (int) (r >> 2); d.position(0); boolean first = !haveFrame;
         GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W);
         if (now.code == 2) {
-            if (jpg == null || jpg.length < len) jpg = new byte[len + 65536]; d.get(jpg, 0, len); BitmapFactory.Options o = new BitmapFactory.Options(); o.inMutable = true; o.inBitmap = bmp; Bitmap m; try { m = BitmapFactory.decodeByteArray(jpg, 0, len, o); } catch (IllegalArgumentException e) { bmp = null; o.inBitmap = null; m = BitmapFactory.decodeByteArray(jpg, 0, len, o); }
-            if (m == null) return; bmp = m; bind(0, texA); GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, m, 0); fmt = 2; full = !"limited".equals(range);
+            if (jpg == null || jpg.length < len) jpg = new byte[len + 65536]; d.get(jpg, 0, len); if (!jpeg(jpg, len, false)) return;
         } else {
             if (seen++ % 20 == 0) rangeCheck(d, len);
             if (now.code == 1) { bind(0, texA); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES30.GL_R8, W, H, 0, GLES30.GL_RED, GLES20.GL_UNSIGNED_BYTE, d); d.position(W * H); bind(1, texB); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES30.GL_RG8, W / 2, H / 2, 0, GLES30.GL_RG, GLES20.GL_UNSIGNED_BYTE, d); d.position(0); }
@@ -118,11 +145,12 @@ final class Engine implements Uvc.Cb {
     /* ---------- after every new picture ---------- */
     private void frameDone() {
         long t = SystemClock.uptimeMillis(); if (frames++ == 0) t0 = t; if (t - t0 >= 1000) { fps = (frames - 1) * 1000f / (t - t0); frames = 0; }
-        if (t - lastStat >= 62) { lastStat = t;
-            if (statReady) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); stats.position(0); GLES20.glReadPixels(0, 0, 160, 90, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, stats); stats.position(0); stats.get(stB); int k = sense.push(stB, t); if (k != 0 && senseOn) out.auto(k); int q = turns.push(stB, t); if (q != 0) out.turned(q); if (pillar != turns.pillar) { pillar = turns.pillar; out.shape(pillar); } }
+        if (t - lastStat >= 30) { lastStat = t;
+            if (statReady) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); stats.position(0); GLES20.glReadPixels(0, 0, 160, 90, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, stats); stats.position(0); stats.get(stB); int k = sense.push(stB, t); if (k != 0 && senseOn && (k != lastAuto || t - autoAt > 200)) { lastAuto = k; autoAt = t; out.auto(k); } int q = turns.push(stB, t); if (q != 0) out.turned(q); if (pillar != turns.pillar) { pillar = turns.pillar; out.shape(pillar); } }
             GLES20.glUseProgram(pStat); bind(0, logT); GLES20.glUniform1i(u(pStat, "T"), 0); GLES20.glUniform2f(u(pStat, "px"), 1f / W, 1f / H); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); GLES20.glViewport(0, 0, 160, 90); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); statReady = true; }
-        draw();
+        film(); draw();
     }
+    private int lastAuto; private long autoAt;
     private void draw() {
         for (int i = 0; i < 2; i++) { if (win[i] == null) continue; if (!EGL14.eglMakeCurrent(dpy, win[i], win[i], egl)) { win[i] = null; continue; }
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); GLES20.glViewport(0, 0, ww[i], wh[i]); GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
@@ -144,5 +172,5 @@ final class Engine implements Uvc.Cb {
         ByteBuffer px = ByteBuffer.allocateDirect(w * hh * 4); GLES20.glReadPixels(0, 0, w, hh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glDeleteFramebuffers(1, new int[]{fb}, 0); GLES20.glDeleteTextures(1, new int[]{t}, 0);
         new Thread(() -> { try { Bitmap m = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888); px.position(0); m.copyPixelsFromBuffer(px); android.graphics.Matrix q = new android.graphics.Matrix(); q.postScale(1, -1); Bitmap o = Bitmap.createBitmap(m, 0, 0, w, hh, q, false); ByteArrayOutputStream bo = new ByteArrayOutputStream(); o.compress(Bitmap.CompressFormat.JPEG, 86, bo); f.getParentFile().mkdirs(); Shoots.write(f, bo.toByteArray()); } catch (Exception e) { err = String.valueOf(e); } }).start(); }); }
     String info() { StringBuilder s = new StringBuilder(); Formats.F f = now; s.append("Picture: ").append(sample ? "practice" : f == null ? "none" : f.toString()).append(String.format(Locale.ROOT, ", shown %.1f fps", fps)); long x = uvc; if (x != 0 && f != null) { long[] c = Uvc.counts(x); s.append("\nFrames ").append(c[0]).append(", skipped ").append(c[1]).append(", broken ").append(c[2]).append("\nRange: ").append(full ? "full" : "limited"); }
-        s.append(String.format(Locale.ROOT, "\nClip %.3f, change %.0f/%.0f, movement %.1f, detail %.2f", sense.clip, sense.dbgMed, sense.dbgSpread, sense.dbgMove, sense.dbgDetail)).append(String.format(Locale.ROOT, "\nTurn %.2f, %.2f, %.2f%s", turns.dbg0, turns.dbgR, turns.dbgL, turns.pillar ? ", vertical HDMI" : "")).append("\nGraphics: ").append(gpu); if (!allFormats.isEmpty()) s.append("\nAdapter offers: ").append(allFormats.replace(";", ", ")); if (!err.isEmpty()) s.append("\nError: ").append(err); return s.toString(); }
+        s.append(String.format(Locale.ROOT, "\nClip %.3f, change %.0f/%.0f, movement %.1f, detail %.2f", sense.clip, sense.dbgMed, sense.dbgSpread, sense.dbgMove, sense.dbgDetail)).append(String.format(Locale.ROOT, "\nTurn %.2f, %.2f, %.2f%s", turns.dbg0, turns.dbgR, turns.dbgL, turns.pillar ? ", vertical HDMI" : "")).append(String.format(Locale.ROOT, "\nCamera controls %x", camCan)).append("\nGraphics: ").append(gpu); if (!allFormats.isEmpty()) s.append("\nAdapter offers: ").append(allFormats.replace(";", ", ")); if (!err.isEmpty()) s.append("\nError: ").append(err); return s.toString(); }
 }

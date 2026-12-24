@@ -20,6 +20,9 @@ jobs:
           mkdir /tmp/jc && javac -encoding UTF-8 -d /tmp/jc -cp /tmp/json.jar app/src/main/java/com/eigervisuals/monitor/{Formats,AutoSense,TurnSense,Cube,Shoots,Edl}.java tools/test/{LogicTest,SenseTest,TurnTest}.java
           java -cp /tmp/jc:/tmp/json.jar com.eigervisuals.monitor.LogicTest
           python tools/test/sequences.py /tmp/seq && java -cp /tmp/jc com.eigervisuals.monitor.SenseTest /tmp/seq
+          mkdir -p /tmp/os && echo 'package android.os; public class SystemClock { public static long uptimeMillis(){ return System.nanoTime()/1000000; } }' > /tmp/os/SystemClock.java
+          javac -encoding UTF-8 -d /tmp/pc -cp $(ls -d $ANDROID_HOME/platforms/android-*/android.jar | tail -1) /tmp/os/SystemClock.java app/src/main/java/com/eigervisuals/monitor/Ptp.java tools/test/PtpTest.java
+          java -cp /tmp/pc:$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | tail -1) com.eigervisuals.monitor.PtpTest
           python tools/test/turns.py /tmp/turn && java -cp /tmp/jc com.eigervisuals.monitor.TurnTest /tmp/turn
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }

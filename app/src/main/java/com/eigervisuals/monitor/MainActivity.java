@@ -20,14 +20,14 @@ import org.json.*;
 public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     static final String PERM = "com.eigervisuals.monitor.USB", HOST = "https://app.local/"; static final int PICK_LUT = 5;
     private WebView web; Engine eng; private Shoots shoots; private UsbManager usb; private final Handler ui = new Handler(Looper.getMainLooper());
-    private JSONObject set; private volatile String mode = "start"; private boolean ready, practice; private final List<String> queue = new ArrayList<>(); private String openId;
-    private UsbDevice capDev, camDev; private UsbDeviceConnection capConn; private Ptp ptp; private String camModel = ""; private int camBat; private boolean camOn; private final Set<String> asked = new HashSet<>();
+    private JSONObject set; private volatile String mode = "start"; private boolean ready; private volatile boolean practice; private final List<String> queue = new ArrayList<>(); private String openId;
+    private UsbDevice capDev, camDev; private UsbDeviceConnection capConn; private volatile Ptp ptp; private volatile boolean ownCam, usbPicture; private String camModel = ""; private int camBat; private boolean camOn; private final Set<String> asked = new HashSet<>();
     private Sound sound; private ClientScreen client; private DisplayManager dm; private String lastLut = "?"; private String sendId;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Compat.window(getWindow()); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         shoots = new Shoots(getFilesDir()); luts().mkdirs(); usb = (UsbManager) getSystemService(USB_SERVICE); dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
+        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto").put("rec", "auto").put("stay", "normal"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
         sound = new Sound((AudioManager) getSystemService(AUDIO_SERVICE), t -> ev("sound", obj("t", t)));
         eng = new Engine(this, this); eng.curve(set.optString("curve"), set.optString("range"));
         FrameLayout f = new FrameLayout(this); f.setBackgroundColor(Color.BLACK); SurfaceView v = new SurfaceView(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
@@ -50,38 +50,61 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     /** The screen follows the phone, also when the phone's own rotation is locked. During a take it stays as it is. */
     private void turning() { String t = set.optString("turn"); int o = rolling ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED : t.equals("wide") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : t.equals("tall") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR; if (getRequestedOrientation() != o) setRequestedOrientation(o); }
     private int[] ins = {0, 0, 0, 0, 0}; private JSONObject insets() { float k = getResources().getDisplayMetrics().density; return obj("l", Math.round(ins[0] / k), "t", Math.round(ins[1] / k), "r", Math.round(ins[2] / k), "b", Math.round(ins[3] / k), "k", Math.round(ins[4] / k)); }
-    @Override protected void onDestroy() { super.onDestroy(); try { unregisterReceiver(usbEvents); } catch (Exception ignored) { } if (ptp != null) ptp.end(); sound.stop(); closeCapture(); if (client != null) client.dismiss(); eng.practice(false); web.destroy(); }
+    @Override protected void onDestroy() { super.onDestroy(); try { unregisterReceiver(usbEvents); } catch (Exception ignored) { } rec(false, false, ""); recQ.shutdown(); try { recQ.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { } if (ptp != null) ptp.end(); closeCapture(); if (client != null) client.dismiss(); eng.practice(false); web.destroy(); }
     @Override public void onBackPressed() { ev("back", new JSONObject()); }
     @Override public boolean onKeyDown(int k, KeyEvent e) { if (("mon".equals(mode) || "take".equals(mode)) && (k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_UP)) { if (e.getRepeatCount() == 0 && "mon".equals(mode)) ev("rec", new JSONObject()); return true; } return super.onKeyDown(k, e); }
 
     /* ---------- messages to the page ---------- */
     static JSONObject obj(Object... kv) { JSONObject o = new JSONObject(); try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException ignored) { } return o; }
     void ev(String n, JSONObject d) { ui.post(() -> { String s = "EMev(" + JSONObject.quote(n) + "," + d.toString().replace("\u2028", " ").replace("\u2029", " ") + ")"; if (!ready) queue.add(s); else web.evaluateJavascript(s, null); }); }
-    private JSONObject source() { return practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false); }
-    private volatile boolean live; private JSONObject camera() { return camOn ? obj("on", true, "model", camModel, "battery", camBat, "fps", 0) : obj("on", false); }
-    @Override public void auto(int k) { ev("auto", obj("k", k == AutoSense.FOCUS ? "focus" : "exposure")); }
+    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && capDev != null); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
+    private long free() { try { return new StatFs(Environment.getExternalStorageDirectory().getPath()).getAvailableBytes(); } catch (Exception e) { return Long.MAX_VALUE / 2; } }
+    /** Automatic: the phone records when the picture comes straight from a camera that cannot be told to record. */
+    private boolean phoneRec() { String r = set.optString("rec"); if (r.equals("on")) return true; if (r.equals("off") || practice) return false; Ptp p = ptp; return live && (ownCam || (usbPicture && (p == null || !p.movie))); }
+    private final java.util.concurrent.ExecutorService recQ = java.util.concurrent.Executors.newSingleThreadExecutor(); private Rec film; private Compat.Film file; private String filmName = "";
+    private void rec(boolean on, boolean fromCam, String name) {
+        if (rolling == on && !on) return; rolling = on; ui.post(() -> turning()); Ptp p = ptp; if (!fromCam && p != null) p.record(on); final boolean phone = phoneRec();
+        if (recQ.isShutdown()) return; recQ.execute(() -> { if (on) beginFilm(phone, name); else endFilm(); });
+    }
+    private void beginFilm(boolean phone, String name) {
+        boolean mic = Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == 0;
+        if (phone) { String n = name.replaceAll("[^\\p{L}\\p{N} ._-]", " ").replaceAll("\\s+", " ").trim(); if (n.length() > 90) n = n.substring(0, 90).trim(); filmName = n.isEmpty() ? "Take" : n;
+            if (free() < 300e6) ev("saved", obj("error", "The phone is full. This take is not saved.")); else if (!eng.picture()) ev("saved", obj("error", "The phone could not record this take."));
+            else try { file = Compat.film(this, filmName); int[] s = eng.recSize(); film = new Rec(file.mux, s[0], s[1], eng.rate(), mic, file.done); eng.recTo(film); ev("saving", obj("w", s[0], "h", s[1])); } catch (Exception e) { android.util.Log.e("Eiger", "record", e); eng.err = "record " + e; if (file != null) file.drop.run(); film = null; file = null; ev("saved", obj("error", "The phone could not record this take.")); } }
+        final Rec r = film; if (mic && (r != null || (set.optBoolean("sound") && !practice))) sound.start(r == null ? null : r::pcm, set.optBoolean("sound") && !practice);
+    }
+    private void endFilm() { eng.recTo(null); sound.stop(); Rec r = film; film = null; Compat.Film f = file; file = null; if (r == null) return; r.finish(e -> { if (e != null) { eng.err = "record " + e; f.drop.run(); ev("saved", obj("error", "The phone could not record this take.")); } else ev("saved", obj("ok", true, "name", filmName + ".mp4", "mb", Math.max(1, Math.round(r.mb())))); }); }
+    private volatile boolean live; private JSONObject camera() { return camOn ? obj("on", true, "model", camModel, "battery", camBat, "fps", 0, "movie", ptp != null && ptp.movie, "tap", ptp != null && ptp.focus) : obj("on", false); }
+    @Override public void auto(int k) { ev("auto", obj("k", k == AutoSense.FOCUS ? "focus" : k == AutoSense.ZOOM ? "zoom" : "exposure")); }
     @Override public void turned(int q) { ev("turn", obj("q", q)); }
     @Override public void shape(boolean v) { ev("shape", obj("v", v)); }
     @Override public void started(Formats.F f) { live = true; ev("source", source()); }
     @Override public void failed(String why) { live = false; ev("source", source()); }
-    @Override public void state(boolean on, String m, int bat, int fps) { ui.post(() -> { camOn = on; camModel = m; camBat = bat; if (!on) { ptp = null; camDev = null; } ev("camera", camera()); }); }
+    @Override public void state(boolean on, Ptp p, int bat) { ui.post(() -> { if (p != ptp) return; camOn = on; camModel = p.model; camBat = bat; if (!on) { ptp = null; camDev = null; lastCam = p.info(); if (usbPicture) { usbPicture = false; live = false; eng.direct(false); ev("source", source()); } } ev("camera", camera()); }); }
+    private volatile String lastCam = "";
+    @Override public void picture(byte[] j) { if (usbPicture) eng.jpeg(j); }
+    @Override public void focused(int r) { ev("focus", obj("r", r)); }
+    @Override public void movie(boolean on, boolean ok) { ev("movie", obj("on", on, "ok", ok)); }
     @Override public void exposureChanged() { if (set.optBoolean("auto")) auto(AutoSense.EXPOSURE); }
 
     /* ---------- USB ---------- */
     private final BroadcastReceiver usbEvents = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
         if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction()) && d != null) { asked.remove(d.getDeviceName()); if (d.equals(capDev)) { closeCapture(); ev("source", source()); } if (d.equals(camDev) && ptp != null) ptp.end(); } else ui.postDelayed(() -> scanUsb(), 300); } };
     private static boolean isVideo(UsbDevice d) { boolean v = false; for (int i = 0; i < d.getInterfaceCount(); i++) if (d.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_VIDEO) v = true; return v; }
+    /** makers of cameras: Fujifilm, Canon, Nikon, Sony, Panasonic, Olympus, Sigma, Leica, GoPro, DJI */
+    private static final Set<Integer> CAMERAS = new HashSet<>(Arrays.asList(0x04CB, 0x04A9, 0x04B0, 0x054C, 0x04DA, 0x07B4, 0x33A2, 0x1003, 0x1A98, 0x2672, 0x2CA3));
     private boolean allow(UsbDevice d) { if (usb.hasPermission(d)) return true; if (asked.add(d.getDeviceName())) usb.requestPermission(d, PendingIntent.getBroadcast(this, 0, new Intent(PERM).setPackage(getPackageName()), Compat.mutable())); return false; }
     private void scanUsb() {
         for (UsbDevice d : usb.getDeviceList().values()) {
             if (isVideo(d) && capDev == null) {
                 if (Build.VERSION.SDK_INT >= 23) { List<String> p = new ArrayList<>(); if (checkSelfPermission(Manifest.permission.CAMERA) != 0) p.add(Manifest.permission.CAMERA); if (set.optBoolean("sound") && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != 0 && !getPreferences(0).getBoolean("askedSound", false)) { p.add(Manifest.permission.RECORD_AUDIO); getPreferences(0).edit().putBoolean("askedSound", true).apply(); } if (!p.isEmpty()) { if (p.contains(Manifest.permission.CAMERA) && !asked.add("camera")) continue; requestPermissions(p.toArray(new String[0]), 1); if (p.contains(Manifest.permission.CAMERA)) return; } }
-                if (!allow(d)) return; UsbDeviceConnection c = usb.openDevice(d); if (c == null) continue; capDev = d; capConn = c; practice = false; eng.practice(false); eng.open(c.getFileDescriptor());
-            } else if (set.optBoolean("control") && d.getVendorId() == 0x04CB && Ptp.find(d) != null && ptp == null) { if (!allow(d)) return; UsbDeviceConnection c = usb.openDevice(d); if (c == null) continue; camDev = d; ptp = new Ptp(d, c, this); ptp.start(); }
+                if (!allow(d)) return; UsbDeviceConnection c = usb.openDevice(d); if (c == null) continue; capDev = d; capConn = c; practice = false; usbPicture = false; ownCam = CAMERAS.contains(d.getVendorId()); eng.practice(false); eng.direct(false); eng.open(c.getFileDescriptor());
+            } else if (!set.optBoolean("control") && capDev == null && d.getVendorId() == 0x04CB && Ptp.find(d) != null && !isVideo(d) && asked.add("hint " + d.getDeviceName())) ev("hint", new JSONObject());
+            else if (set.optBoolean("control") && d.getVendorId() == 0x04CB && Ptp.find(d) != null && ptp == null) { if (!allow(d)) return; UsbDeviceConnection c = usb.openDevice(d); if (c == null) continue; camDev = d; boolean pic = capDev == null; if (pic) { practice = false; eng.practice(false); usbPicture = true; ownCam = false; eng.direct(true); } ptp = new Ptp(Ptp.usb(d, c), this, pic); ptp.start(); }
         }
     }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { scanUsb(); }
-    private void closeCapture() { live = false; capDev = null; eng.close(); UsbDeviceConnection c = capConn; capConn = null; if (c != null) eng.h.post(c::close); }
+    private void closeCapture() { live = false; ownCam = false; capDev = null; eng.close(); UsbDeviceConnection c = capConn; capConn = null; if (c != null) eng.h.post(c::close); }
 
     /* ---------- the second screen ---------- */
     private void screens() { Display[] d = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION); if (d.length == 0) { if (client != null) { client.dismiss(); client = null; } return; } if (client != null && client.getDisplay().getDisplayId() == d[0].getDisplayId()) return; if (client != null) client.dismiss(); try { client = new ClientScreen(this, d[0], eng, set.optString("name")); client.show(); } catch (WindowManager.InvalidDisplayException e) { client = null; } }
@@ -106,6 +129,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     @Override protected void onActivityResult(int r, int c, Intent i) { if (r == PICK_LUT && c == RESULT_OK && i != null && i.getData() != null) { Uri u = i.getData(); bg(() -> lutIn(u, name(u)), "lut"); } }
     private void useLut(String shootId) { String own = ""; if (shootId != null && !shootId.isEmpty()) try { own = new JSONObject(shoots.load(shootId)).optString("lut"); } catch (JSONException ignored) { } File f = own.isEmpty() ? null : new File(shoots.dir(shootId), "luts/" + Shoots.safe(own)); if (f == null || !f.exists()) f = set.optString("lut").isEmpty() ? null : new File(luts(), Shoots.safe(set.optString("lut"))); String key = String.valueOf(f); if (key.equals(lastLut)) return; lastLut = key; final File g = f; if (g == null || !g.exists()) { eng.lut(null); return; } new Thread(() -> { try (InputStream in = new FileInputStream(g)) { eng.lut(Cube.read(in)); } catch (Exception e) { eng.lut(null); } }).start(); }
 
+    private String usbList() { StringBuilder s = new StringBuilder(); try { for (UsbDevice d : usb.getDeviceList().values()) { s.append(String.format("\nUSB %04x:%04x %s, parts", d.getVendorId(), d.getProductId(), d.getProductName())); for (int i = 0; i < d.getInterfaceCount(); i++) s.append(String.format(" %d.%d", d.getInterface(i).getInterfaceClass(), d.getInterface(i).getInterfaceSubclass())); } } catch (RuntimeException ignored) { } return s.toString(); }
     /** The page and its files come from inside the app. Nothing is loaded from the internet. */
     private final class Local extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
@@ -127,10 +151,11 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public String load(String id) { return shoots.load(id); }
         @JavascriptInterface public void save(String j) { try { shoots.save(j); } catch (Exception e) { android.util.Log.e("Eiger", "save", e); } }
         @JavascriptInterface public void use(String id, String curve) { eng.curve(curve, set.optString("range")); ui.post(() -> useLut(id)); }
-        @JavascriptInterface public void rec(boolean on, boolean fromCam) { rolling = on; ui.post(() -> turning()); if (!fromCam && ptp != null) ptp.record(on); if (on && set.optBoolean("sound") && !practice && (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == 0)) sound.start(); if (!on) sound.stop(); }
+        @JavascriptInterface public void rec(boolean on, boolean fromCam, String name) { MainActivity.this.rec(on, fromCam, name); }
+        @JavascriptInterface public boolean tap(double x, double y, boolean punched) { float[] p = eng.at((float) x, (float) y, punched); Ptp c = ptp; if (c != null && c.focusAt(p[0], p[1])) return true; if (capDev == null || (eng.camCan & 1L << 21) == 0) return false; eng.focus(p[0], p[1]); ev("focus", obj("r", 2)); return true; }
         @JavascriptInterface public void still(String id, String f) { eng.still(new File(shoots.dir(id), "stills/" + Shoots.safe(f))); }
         @JavascriptInterface public String stillUrl(String id, String f) { return HOST + "still/" + Shoots.safe(id) + "/" + Shoots.safe(f); }
-        @JavascriptInterface public void settings(String j) { ui.post(() -> { try { set = new JSONObject(j); } catch (JSONException e) { return; } getPreferences(0).edit().putString("settings", j).apply(); turning(); eng.curve(set.optString("curve"), set.optString("range")); useLut(null); if (client != null) client.name(set.optString("name")); if (!set.optBoolean("control") && ptp != null) ptp.end(); scanUsb(); }); }
+        @JavascriptInterface public void settings(String j) { ui.post(() -> { try { set = new JSONObject(j); } catch (JSONException e) { return; } getPreferences(0).edit().putString("settings", j).apply(); turning(); eng.curve(set.optString("curve"), set.optString("range")); useLut(null); if (client != null) client.name(set.optString("name")); if (!set.optBoolean("control") && ptp != null) ptp.end(); scanUsb(); ev("source", source()); }); }
         @JavascriptInterface public String luts() { String[] l = MainActivity.this.luts().list(); if (l == null) l = new String[0]; Arrays.sort(l); return new JSONArray(Arrays.asList(l)).toString(); }
         @JavascriptInterface public void pickLut() { ui.post(() -> { try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_LUT); } catch (ActivityNotFoundException e) { ev("lut", obj("error", "This phone has no file picker.")); } }); }
         @JavascriptInterface public void scan() { sendId = null; ui.post(() -> Scan.start(MainActivity.this)); }
@@ -138,7 +163,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public void share(String id, String kind) { new Thread(() -> { try { File o = new File(getCacheDir(), "share"); o.mkdirs(); File[] old = o.listFiles(); if (old != null) for (File f : old) f.delete(); JSONObject j = new JSONObject(shoots.load(id)); String n = j.optString("project").replaceAll("[^\\p{L}\\p{N} ._-]", " ").replaceAll("\\s+", " ").trim(); if (n.isEmpty()) n = "Shoot"; if (n.length() > 60) n = n.substring(0, 60).trim(); ArrayList<Uri> u = new ArrayList<>();
             if (kind.equals("studio")) { File f = new File(o, n + " - results.zip"); try (OutputStream s = new FileOutputStream(f)) { shoots.exportWrap(id, pdf(id), s); } u.add(Files.uri(f)); } else { byte[] p = pdf(id); if (p != null) { File f = new File(o, n + " - report.pdf"); Shoots.write(f, p); u.add(Files.uri(f)); } File f = new File(o, n + " - markers.edl"); Shoots.write(f, Edl.markers(j).getBytes("UTF-8")); u.add(Files.uri(f)); }
             Intent i = u.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u.get(0)) : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u); i.setType(kind.equals("studio") ? "application/zip" : "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); ClipData c = ClipData.newRawUri("", u.get(0)); for (int k = 1; k < u.size(); k++) c.addItem(new ClipData.Item(u.get(k))); i.setClipData(c); ui.post(() -> startActivity(Intent.createChooser(i, null))); } catch (Exception e) { android.util.Log.e("Eiger", "share", e); ev("sent", obj("ok", false, "error", "The report could not be made.")); } }).start(); }
-        @JavascriptInterface public String info() { return "Eiger Monitor " + Compat.version(MainActivity.this) + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n" + eng.info() + (ptp != null ? "\n" + ptp.info() : "") + (sound.info.isEmpty() ? "" : "\n" + sound.info); }
+        @JavascriptInterface public String info() { return "Eiger Monitor " + Compat.version(MainActivity.this) + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n" + eng.info() + (ptp != null ? "\n" + ptp.info() : lastCam.isEmpty() ? "" : "\nEarlier. " + lastCam) + usbList() + (sound.info.isEmpty() ? "" : "\n" + sound.info); }
         @JavascriptInterface public void copy(String t) { ui.post(() -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Eiger Monitor", t))); }
         @JavascriptInterface public void buzz(int ms) { Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE); if (v != null && v.hasVibrator()) v.vibrate(ms); }
         @JavascriptInterface public double clip() { return eng.sense.clip; }
