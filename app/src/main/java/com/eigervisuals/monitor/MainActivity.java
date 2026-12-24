@@ -27,7 +27,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Compat.window(getWindow()); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         shoots = new Shoots(getFilesDir()); luts().mkdirs(); usb = (UsbManager) getSystemService(USB_SERVICE); dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto").put("rec", "auto").put("stay", "normal").put("after", "none"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
+        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto").put("rec", "auto").put("stay", "normal").put("after", "none").put("slide", "auto").put("flip", false); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
         movies = new Movies(this, d -> ev("copy", d)); sound = new Sound((AudioManager) getSystemService(AUDIO_SERVICE), t -> ev("sound", obj("t", t)));
         eng = new Engine(this, this); eng.curve(set.optString("curve"), set.optString("range"));
         FrameLayout f = new FrameLayout(this); f.setBackgroundColor(Color.BLACK); SurfaceView v = new SurfaceView(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
@@ -57,7 +57,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     /* ---------- messages to the page ---------- */
     static JSONObject obj(Object... kv) { JSONObject o = new JSONObject(); try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException ignored) { } return o; }
     void ev(String n, JSONObject d) { ui.post(() -> { String s = "EMev(" + JSONObject.quote(n) + "," + d.toString().replace("\u2028", " ").replace("\u2029", " ") + ")"; if (!ready) queue.add(s); else web.evaluateJavascript(s, null); }); }
-    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && capDev != null); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
+    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && lensHere(), "direct", ownCam || usbPicture); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
     private long free() { try { return new StatFs(Environment.getExternalStorageDirectory().getPath()).getAvailableBytes(); } catch (Exception e) { return Long.MAX_VALUE / 2; } }
     /** Automatic: the phone records when the picture comes straight from a camera that cannot be told to record. */
     private boolean phoneRec() { String r = set.optString("rec"); if (r.equals("on")) return true; if (r.equals("off") || practice) return false; Ptp p = ptp; return live && (ownCam || (usbPicture && (p == null || !p.movie))); }
@@ -74,8 +74,8 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         final Rec r = film; if (mic && (r != null || (set.optBoolean("sound") && !practice))) sound.start(r == null ? null : r::pcm, set.optBoolean("sound") && !practice);
     }
     private void endFilm() { eng.recTo(null); sound.stop(); Rec r = film; film = null; Compat.Film f = file; file = null; if (r == null) return; r.finish(e -> { if (!r.note.isEmpty()) eng.err = r.note; else if (!r.heard()) eng.err = "no sound came: " + sound.info; if (e != null) { eng.err = "record " + e; f.drop.run(); ev("saved", obj("error", "The phone could not record this take.")); } else ev("saved", obj("ok", true, "name", filmName + ".mp4", "uri", f.uri, "mute", !r.heard(), "mb", Math.max(1, Math.round(r.mb())))); }); }
-    private volatile boolean live; private JSONObject camera() { return camOn ? obj("on", true, "model", camModel, "battery", camBat, "fps", 0, "movie", ptp != null && ptp.movie, "tap", ptp != null && ptp.focus) : obj("on", false); }
-    @Override public void auto(int k) { ev("auto", obj("k", k == AutoSense.FOCUS ? "focus" : k == AutoSense.ZOOM ? "zoom" : "exposure")); }
+    private volatile boolean live; private JSONObject camera() { return camOn ? obj("on", true, "model", camModel, "battery", camBat, "fps", 0, "movie", ptp != null && ptp.movie, "tap", ptp != null && ptp.focus, "host", ptp != null && ptp.kept) : obj("on", false); }
+    @Override public void auto(int k) { ev("auto", obj("k", k == AutoSense.FOCUS || k == AutoSense.STILL_FOCUS ? "focus" : k == AutoSense.ZOOM ? "zoom" : "exposure", "keep", k == AutoSense.STILL_FOCUS || k == AutoSense.STILL_EXPOSURE)); }
     @Override public void turned(int q) { ev("turn", obj("q", q)); }
     @Override public void shape(boolean v) { ev("shape", obj("v", v)); }
     @Override public void started(Formats.F f) { live = true; ev("source", source()); }
@@ -86,6 +86,16 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     @Override public void picture(byte[] j) { if (usbPicture) eng.jpeg(j); }
     @Override public void focused(int r) { ev("focus", obj("r", r)); }
     @Override public void movie(boolean on, boolean ok) { ev("movie", obj("on", on, "ok", ok)); }
+    @Override public void focusTurned() { if (set.optBoolean("auto")) auto(AutoSense.FOCUS); }
+    @Override public void slid(int kind, String text, float at, String error) { ev("slid", obj("k", kind, "t", text, "at", at, "error", error)); }
+    @Override public void panel(List<Ptp.Row> rows, List<String[]> cards, String error) { try { JSONArray a = new JSONArray(), c = new JSONArray(); for (Ptp.Row r : rows) a.put(obj("p", r.prop, "n", r.name, "now", r.now, "locked", r.locked, "v", new JSONArray(r.values), "t", new JSONArray(r.texts))); for (String[] s : cards) c.put(new JSONArray(Arrays.asList(s))); ev("panel", obj("rows", a, "cards", c, "error", error)); } catch (RuntimeException ignored) { } }
+    /** A capture adapter only passes the picture on, even when its chip claims to have a lens. */
+    private static final Set<Integer> ADAPTERS = new HashSet<>(Arrays.asList(0x534D, 0x345F, 0x0FD9, 0x07CA, 0x2935, 0x32ED, 0x1E4E, 0x1B80, 0x1EDB)); private boolean lensHere() { UsbDevice d = capDev; return d != null && !ADAPTERS.contains(d.getVendorId()); }
+    /** why the phone cannot reach the lens or the exposure right now, and what to do */
+    private String why() {
+        if (ptp != null) return "The camera does not offer this in the mode it is in now."; for (UsbDevice d : usb.getDeviceList().values()) if (d.getVendorId() == 0x04CB && Ptp.find(d) != null && !set.optBoolean("control")) return "ask";
+        return ownCam ? "In webcam mode the camera sends its picture but takes no orders. On a Fujifilm, choose USB TETHER SHOOTING AUTO instead." : "HDMI only carries the picture. To focus from here, connect the camera by USB too, through a hub, on USB TETHER SHOOTING AUTO.";
+    }
     @Override public void exposureChanged() { if (set.optBoolean("auto")) auto(AutoSense.EXPOSURE); }
 
     /* ---------- USB ---------- */
@@ -154,7 +164,12 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public void save(String j) { try { shoots.save(j); } catch (Exception e) { android.util.Log.e("Eiger", "save", e); } }
         @JavascriptInterface public void use(String id, String curve) { eng.curve(curve, set.optString("range")); ui.post(() -> useLut(id)); }
         @JavascriptInterface public void rec(boolean on, boolean fromCam, String name) { MainActivity.this.rec(on, fromCam, name); }
-        @JavascriptInterface public boolean tap(double x, double y, boolean punched) { float[] p = eng.at((float) x, (float) y, punched); Ptp c = ptp; if (c != null && c.focusAt(p[0], p[1])) return true; if (capDev == null || (eng.camCan & 1L << 21) == 0) return false; eng.focus(p[0], p[1]); ev("focus", obj("r", 2)); return true; }
+        @JavascriptInterface public String tap(double x, double y, boolean punched) { float[] p = eng.at((float) x, (float) y, punched); Ptp c = ptp; if (c != null && c.focusAt(p[0], p[1])) return ""; if (!lensHere() || (eng.camCan & 1L << 21) == 0) return why(); eng.focus(p[0], p[1]); ev("focus", obj("r", 2)); return ""; }
+        /** what: 0 focus, 1 exposure. phase: 0 begin, 1 move, 2 end. Answers "" or why it cannot. */
+        @JavascriptInterface public String slide(int what, double v, int phase, String which) { Ptp c = ptp; if (c != null) { c.slide(what, v, phase, which); return ""; } if (lensHere() && eng.canSlide(what)) { eng.slide(what, v, phase); return ""; } return why(); }
+        @JavascriptInterface public boolean panel() { Ptp c = ptp; if (c == null) return false; c.panel(); return true; }
+        @JavascriptInterface public void change(int prop, double v) { Ptp c = ptp; if (c != null) c.change(prop, (long) v); }
+        @JavascriptInterface public void release() { Ptp c = ptp; if (c != null) c.release(); }
         /** movies: a list of addresses. Copies on a drive stay. */
         @JavascriptInterface public void remove(String id, String still, String movies0, boolean whole) { recQ.execute(() -> { try { JSONArray a = new JSONArray(movies0); for (int i = 0; i < a.length(); i++) { String u = a.getString(i); if (!u.startsWith("file:")) movies.delete(u); else new File(Uri.parse(u).getPath()).delete(); } } catch (JSONException ignored) { } if (whole) shoots.delete(id); else if (!still.isEmpty()) new File(shoots.dir(id), "stills/" + Shoots.safe(still)).delete(); ev("removed", obj("id", id, "whole", whole)); }); }
         @JavascriptInterface public String driveName() { return movies.name(drive()); }

@@ -12,6 +12,8 @@ final class Uvc {
     static native long take(long h);
     /** what the camera says it can do, UVC 1.5 camera terminal bits, and the focus and metering region */
     static native long can(long h);
+    static native long[] ctl(long h, int what);
+    static native int setCtl(long h, int what, long v, boolean manual);
     static native int region(long h, float x, float y);
     static native long[] counts(long h);
 }

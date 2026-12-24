@@ -9,7 +9,7 @@ import java.nio.*;
 import java.util.*;
 /** Draws the picture and the tools. One thread owns everything here. Always shows the newest frame and never queues old ones. */
 final class Engine implements Uvc.Cb {
-    interface Out { void auto(int kind); void turned(int quarter); void shape(boolean vertical); void started(Formats.F f); void failed(String why); }
+    interface Out { void auto(int kind); void turned(int quarter); void shape(boolean vertical); void started(Formats.F f); void failed(String why); void slid(int kind, String text, float at, String error); }
     private final Context ctx; private final Out out; private final HandlerThread th; final Handler h;
     private EGLDisplay dpy; private EGLContext egl; private EGLConfig cfg; private EGLSurface pb;
     private final EGLSurface[] win = new EGLSurface[3]; private final int[] ww = new int[3], wh = new int[3];       // the phone, the client screen, the recorder
@@ -87,6 +87,12 @@ final class Engine implements Uvc.Cb {
     float[] at(float x, float y, boolean punched) { if (punched) { x = Math.max(.2f, Math.min(.8f, zx)) + (x - .5f) / 2.5f; y = Math.max(.2f, Math.min(.8f, zy)) + (y - .5f) / 2.5f; } float[] k = m; x -= .5f; y -= .5f; float a = .5f + k[0] * x + k[1] * y, b = .5f + k[2] * x + k[3] * y; if (direct && bw > 0) { a = (a * W - (W - bw) / 2) / bw; b = (b * H - (H - bh) / 2) / bh; } return new float[]{clamp(a), clamp(b)}; }
     private static float clamp(float v) { return Math.max(0, Math.min(1, v)); }
     /** what the camera itself says it can do over a video connection, and moving its focus where it can */
+    private long[] ctl; private long ctlLast;
+    /** the same by the video connection, for cameras that offer it there: bit 5 is the lens, bit 3 the shutter time */
+    boolean canSlide(int kind) { return (camCan & (kind == 0 ? 1L << 5 : 1L << 3)) != 0; }
+    void slide(int kind, double v, int phase) { h.post(() -> { if (uvc == 0) return; if (phase == 0) { ctl = Uvc.ctl(uvc, kind); ctlLast = ctl[0]; if (ctl[2] <= ctl[1]) { err = "slide " + ctl[2]; ctl = null; out.slid(kind, "", -1, "The camera did not accept that."); return; } if (Uvc.setCtl(uvc, kind, ctl[0], true) < 0) err = "slide manual"; } if (ctl == null) return;
+        long t = kind == 0 ? ctl[0] + Math.round(v * (ctl[2] - ctl[1]) * .6) : Math.round(Math.max(1, ctl[0]) * Math.pow(2, v / 3)); t = Math.max(ctl[1], Math.min(ctl[2], t)); if (t == ctlLast) return; ctlLast = t; int r = Uvc.setCtl(uvc, kind, t, false); if (r < 0) { err = "slide " + r; ctl = null; out.slid(kind, "", -1, "The camera did not accept that."); return; }
+        out.slid(kind, kind == 0 ? "" : "1/" + Math.max(1, Math.round(10000.0 / t)), (float) (kind == 0 ? (t - ctl[1]) / (double) (ctl[2] - ctl[1]) : Math.log((double) t / Math.max(1, ctl[1])) / Math.log((double) ctl[2] / Math.max(1, ctl[1]))), ""); }); }
     volatile long camCan; void focus(float x, float y) { h.post(() -> { if (uvc != 0 && (camCan & 1L << 21) != 0) { int r = Uvc.region(uvc, x, y); if (r < 0) err = "focus " + r; } }); }
 
     /* ---------- pictures that arrive one by one, from a Fujifilm camera in tether mode ---------- */
@@ -146,7 +152,7 @@ final class Engine implements Uvc.Cb {
     private void frameDone() {
         long t = SystemClock.uptimeMillis(); if (frames++ == 0) t0 = t; if (t - t0 >= 1000) { fps = (frames - 1) * 1000f / (t - t0); frames = 0; }
         if (t - lastStat >= 30) { lastStat = t;
-            if (statReady) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); stats.position(0); GLES20.glReadPixels(0, 0, 160, 90, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, stats); stats.position(0); stats.get(stB); int k = sense.push(stB, t); if (k != 0 && senseOn && (k != lastAuto || t - autoAt > 200)) { lastAuto = k; autoAt = t; out.auto(k); } int q = turns.push(stB, t); if (q != 0) out.turned(q); if (pillar != turns.pillar) { pillar = turns.pillar; out.shape(pillar); } }
+            if (statReady) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); stats.position(0); GLES20.glReadPixels(0, 0, 160, 90, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, stats); stats.position(0); stats.get(stB); int k = sense.push(stB, t); if (k != 0 && senseOn && (k != lastAuto || t - autoAt > 150)) { lastAuto = k; autoAt = t; out.auto(k); } int q = turns.push(stB, t); if (q != 0) out.turned(q); if (pillar != turns.pillar) { pillar = turns.pillar; out.shape(pillar); } }
             GLES20.glUseProgram(pStat); bind(0, logT); GLES20.glUniform1i(u(pStat, "T"), 0); GLES20.glUniform2f(u(pStat, "px"), 1f / W, 1f / H); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); GLES20.glViewport(0, 0, 160, 90); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); statReady = true; }
         film(); draw();
     }

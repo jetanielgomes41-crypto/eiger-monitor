@@ -1,37 +1,69 @@
 package com.eigervisuals.monitor;
+import java.util.Arrays;
 /**
  * Notices from the picture alone that somebody is turning the focus ring or changing the exposure.
  * It compares a 160 x 90 picture with earlier ones.
  *  - Exposure: every part of the picture gets brighter or darker by the same amount.
- *  - Focus: fine detail changes in many places while the picture itself stays where it is.
+ *  - Focus: detail, from fine to coarse, grows or fades in most of the picture at once, while every part keeps its brightness.
+ *    The coarse part also sees a pull that begins or ends very soft, where there is no fine detail at all.
  * A person walking through, a pan or a shaky hand changes the picture unevenly, and is ignored.
  * Input: RGBA bytes, R brightness, G fine detail, B brightest channel.
  */
 final class AutoSense {
-    static final int W = 160, H = 90, N = W * H, NONE = 0, FOCUS = 1, EXPOSURE = 2, ZOOM = 3, BW = 20, BH = 15, TW = W / BW, TH = H / BH, R = 34;
+    static final int W = 160, H = 90, N = W * H, NONE = 0, FOCUS = 1, EXPOSURE = 2, ZOOM = 3, STILL_FOCUS = 4, STILL_EXPOSURE = 5, BW = 20, BH = 15, TW = W / BW, TH = H / BH, R = 34;
     private final byte[][] ring = new byte[R][];
     private final long[] at = new long[R];
-    private int n, focusHits, expHits, slowHits, fastExp, fastFoc, zoomHits;
+    private int n, focusHits, expHits, slowHits, fastExp, zoomHits, run, trail;
     private long quietUntil;
     float clip = .97f; private float top;
     /** the last measurements, shown in the technical information */
-    volatile int dbgTiles, dbgChanged, dbgMoved;
-    volatile float dbgMed, dbgSpread, dbgMove, dbgDetail;
+    volatile float dbgAgree, dbgMed, dbgSpread, dbgMove, dbgDetail;
 
-    void reset() { n = 0; focusHits = expHits = slowHits = fastExp = fastFoc = zoomHits = 0; top = 0; clip = .97f; }
+    void reset() { n = 0; focusHits = expHits = slowHits = fastExp = zoomHits = run = trail = 0; top = 0; clip = .97f; }
+
+    /* what is kept of every picture: detail in five sizes and the brightness, for each part of the picture */
+    private static final int[] SIZE = {1, 2, 4, 8}; private static final int BANDS = 5, TILES = TW * TH; private final float[][][] band = new float[R][BANDS][TILES]; private final float[][] mean = new float[R][TILES];
+    private void measure(byte[] c, int slot) {
+        float f = floor(c); float[][] o = band[slot]; for (float[] q : o) Arrays.fill(q, 0); Arrays.fill(mean[slot], 0);
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int i = (y * W + x) * 4, t = y / BH * TW + x / BW, p = c[i] & 255; mean[slot][t] += p; o[0][t] += Math.max(0, (c[i + 1] & 255) - f);
+            for (int b = 0; b < 4; b++) { int d = SIZE[b], l = x < d ? d - x : x - d, r = x + d >= W ? 2 * W - 2 - x - d : x + d, u = y < d ? d - y : y - d, v = y + d >= H ? 2 * H - 2 - y - d : y + d; o[b + 1][t] += Math.abs(4 * p - (c[(y * W + l) * 4] & 255) - (c[(y * W + r) * 4] & 255) - (c[(u * W + x) * 4] & 255) - (c[(v * W + x) * 4] & 255)); } }
+        float k = 1f / (BW * BH); for (float[] q : o) for (int t = 0; t < TILES; t++) q[t] *= k; for (int t = 0; t < TILES; t++) mean[slot][t] *= k;
+    }
+    /** how far back, and from which change on it counts: coarse detail, fine detail. The second set only answers "is it still going on". */
+    private static final int[] BACK = {110, 240, 480, 800}; private static final float[] COARSE = {.034f, .04f, .046f, .054f}, FINE = {.30f, .34f, .40f, .46f}, COARSE2 = {.026f, .022f, .026f, .032f}, FINE2 = {.25f, .22f, .26f, .30f};
+    private final float[] tmp = new float[TILES];
+    /** 2 focus is changing, 1 it probably still is, 0 no */
+    private int focusing(int slot, long ms) {
+        int best = 0; float show = 0;
+        for (int k = 0; k < BACK.length; k++) {
+            int o = older(ms, BACK[k]); if (o < 0) break;
+            for (int t = 0; t < TILES; t++) tmp[t] = mean[slot][t] - mean[o][t]; float mid = median(tmp, TILES), move = 0; for (int t = 0; t < TILES; t++) move += Math.abs(mean[slot][t] - mean[o][t] - mid); move /= TILES;
+            if (Math.abs(mid) > 2.6f || move > 2.6f) continue;      // the light changed, or the camera or somebody moved
+            float a = 0, fine = 0; int n = 0; float[] m = new float[BANDS];
+            for (int b = 0; b < BANDS; b++) { n = 0; float e = b == 0 ? 1.2f : 3; for (int t = 0; t < TILES; t++) { float p = band[slot][b][t], q = band[o][b][t]; if (Math.max(p, q) > e) tmp[n++] = (float) Math.log((p + e) / (q + e)); } m[b] = n >= 5 ? median(tmp, n) : 0; }
+            fine = Math.abs(m[0]); for (int b = 1; b < 4; b++) if (m[b] * m[b == 1 ? 2 : b - 1] > 0) a = Math.max(a, Math.min(Math.abs(m[b]), 3 * Math.abs(m[b == 1 ? 2 : b - 1])));      // two sizes next to each other must agree
+            if (Math.abs(a) + fine > show) { show = a + fine; dbgMove = move; dbgDetail = show; }
+            boolean calm = move < 1.35f && Math.abs(mid) < 1.8f; if (calm && (a > COARSE[k] || fine > FINE[k])) return 2; if (a > COARSE2[k] || fine > FINE2[k]) best = 1;
+        }
+        return best;
+    }
+    private static float median(float[] v, int n) { float[] c = Arrays.copyOf(v, n); Arrays.sort(c); return n == 0 ? 0 : (c[n / 2] + c[(n - 1) / 2]) / 2; }
+    private int older(long ms, long min) { for (int k = 1; k < Math.min(n, R); k++) { int i = (n - 1 - k) % R; if (ms - at[i] >= min) return ms - at[i] < min * 2 + 120 ? i : -1; } return -1; }
 
     int push(byte[] rgba, long ms) {
-        byte[] cur = ring[n % R]; if (cur == null) cur = ring[n % R] = new byte[N * 4];
-        System.arraycopy(rgba, 0, cur, 0, N * 4); at[n % R] = ms; n++;
+        int slot = n % R; byte[] cur = ring[slot]; if (cur == null) cur = ring[slot] = new byte[N * 4];
+        System.arraycopy(rgba, 0, cur, 0, N * 4); at[slot] = ms; n++; measure(cur, slot);
         clipLevel(cur);
         if (slow(cur, ms)) { if (++slowHits >= 3) { quietUntil = ms + 500; return EXPOSURE; } } else slowHits = 0;
-        // twice: against an eighth of a second ago, to be quick, and against a quarter, for gentle changes
-        byte[] near = before(ms, 110, 220), far = before(ms, 230, 900); int r = NONE;
-        if (near != null) { int k = look(cur, near, true); if (k == EXPOSURE) { fastFoc = 0; if (++fastExp >= 2) r = EXPOSURE; } else if (k == FOCUS) { fastExp = 0; if (++fastFoc >= 3 && ms > quietUntil) r = FOCUS; } else fastExp = fastFoc = 0; }
-        if (r != EXPOSURE && far != null) { int k = look(cur, far, false); expHits = k == EXPOSURE ? expHits + 1 : 0; focusHits = k == FOCUS ? focusHits + 1 : 0; if (expHits >= 2) r = EXPOSURE; else if (focusHits >= 2 && ms > quietUntil) r = FOCUS;
-            if (r == NONE && k == NONE && zoomed(cur, far)) { if (++zoomHits >= 3) r = ZOOM; } else zoomHits = 0; }
-        if (r == EXPOSURE) quietUntil = ms + 500;      // changing the exposure also changes detail, so focus waits
-        return r;
+        // exposure twice: against a tenth of a second ago, to be quick, and against a quarter, for gentle changes
+        byte[] near = before(ms, 90, 220), far = before(ms, 230, 900); int r = NONE;
+        if (near != null) { if (look(cur, near, true)) { if (++fastExp >= (Math.abs(dbgMed) >= 7 ? 1 : 2)) r = EXPOSURE; } else fastExp = 0; }
+        if (r == NONE && far != null) { boolean k = look(cur, far, false); expHits = k ? expHits + 1 : 0; if (expHits >= 2) r = EXPOSURE; boolean ex = !k && Math.abs(dbgMed) >= 2 && dbgSpread <= 5 && dbgAgree > .7f;
+            if (r == NONE && !k && zoomed(cur, far)) { if (++zoomHits >= 3) r = ZOOM; } else zoomHits = 0; if (r == NONE && ex) r = STILL_EXPOSURE; }
+        if (r == EXPOSURE) { quietUntil = ms + 500; focusHits = 0; return r; }      // changing the exposure also changes detail, so focus waits
+        if (r == ZOOM || fastExp > 0 || expHits > 0 || slowHits > 0) return r;
+        int f = ms > quietUntil ? focusing(slot, ms) : 0; focusHits = f == 2 ? focusHits + 1 : 0; run = f > 0 ? run + 1 : 0; trail = (trail << 1 | (f > 0 ? 1 : 0)) & 255;
+        return focusHits >= 2 || run >= 5 ? FOCUS : f > 0 && Integer.bitCount(trail) >= 3 ? STILL_FOCUS : r;      // one stray sign means nothing
     }
     private byte[] before(long ms, long min, long max) { for (int k = 1; k < Math.min(n, R); k++) { int i = (n - 1 - k) % R; long d = ms - at[i]; if (d >= min) return d < max ? ring[i] : null; } return null; }
     /** Turning the zoom: everything moves away from the middle or towards it. Compared at 80 x 45. */
@@ -44,36 +76,22 @@ final class AutoSense {
     /** how different the pictures are when the old one is magnified z times: four corners and all */
     private float[] diff(float z) { float[] o = new float[5]; int[] c = new int[4]; for (int y = 4; y < 41; y++) for (int x = 6; x < 74; x++) { float u = 39.5f + (x - 39.5f) / z, v = 22 + (y - 22) / z; if (u < 0 || v < 0 || u >= 79 || v >= 44) continue; int a = (int) u, b = (int) v; float fu = u - a, fv = v - b; float[] m = sm[1]; int i = b * 80 + a; float w = (m[i] * (1 - fu) + m[i + 1] * fu) * (1 - fv) + (m[i + 80] * (1 - fu) + m[i + 81] * fu) * fv; int k = (y < 22 ? 0 : 2) + (x < 40 ? 0 : 1); o[k] += Math.abs(sm[0][y * 80 + x] - w); c[k]++; } float t = 0; int n = 0; for (int k = 0; k < 4; k++) { t += o[k]; n += c[k]; o[k] /= Math.max(1, c[k]); } o[4] = t / Math.max(1, n); return o; }
 
-    private int look(byte[] cur, byte[] old, boolean quick) {
+    /** exposure: the same shift over the whole picture, in every region */
+    private boolean look(byte[] cur, byte[] old, boolean quick) {
         int hi = (int) ((clip - .03f) * 255);
         int[] hist = new int[511]; int used = 0;
         for (int i = 0; i < N; i++) { int a = cur[i * 4] & 255, b = old[i * 4] & 255; if ((a < 14 && b < 14) || a > hi || b > hi) continue; hist[a - b + 255]++; used++; }
-        if (used < N / 6) return NONE;
+        if (used < N / 6) { dbgMed = 0; return false; }
         int med = pct(hist, used, .5f) - 255, q1 = pct(hist, used, .2f) - 255, q9 = pct(hist, used, .8f) - 255;
-        float fa = floor(cur), fb = floor(old);      // sensor noise looks like detail everywhere, so only what stands out above it counts
-        // exposure: the same shift over the whole picture, in every region
         int agree = 0, regions = 0;
-        double oldD = 0, newD = 0; int tiles = 0, changed = 0, up = 0; double move = 0; int moved = 0, mt = 0;
         for (int ty = 0; ty < TH; ty++) for (int tx = 0; tx < TW; tx++) {
-            double a = 0, b = 0, ga = 0, gb = 0, ad = 0; int c = 0;
-            for (int y = ty * BH; y < ty * BH + BH; y++) for (int x = tx * BW; x < tx * BW + BW; x++) {
-                int i = (y * W + x) * 4, p = cur[i] & 255, o = old[i] & 255; if (p > hi || o > hi) continue;
-                a += p; b += o; ga += Math.max(0, (cur[i + 1] & 255) - fa); gb += Math.max(0, (old[i + 1] & 255) - fb); ad += Math.abs(p - o - med); c++;
-            }
-            if (c < BW * BH / 3) continue;
-            a /= c; b /= c; ga /= c; gb /= c; ad /= c;
+            double a = 0, b = 0; int c = 0;
+            for (int y = ty * BH; y < ty * BH + BH; y++) for (int x = tx * BW; x < tx * BW + BW; x++) { int i = (y * W + x) * 4, p = cur[i] & 255, o = old[i] & 255; if (p > hi || o > hi) continue; a += p; b += o; c++; }
+            if (c < BW * BH / 3) continue; a /= c; b /= c;
             if (a > 16 || b > 16) { regions++; if (Math.abs(a - b - med) <= Math.max(2.5, Math.abs(med) * .4)) agree++; }
-            mt++; move += ad; if (ad > 3.2) moved++;
-            oldD += gb; newD += ga;
-            if (Math.max(ga, gb) > 1.1) { tiles++; double r = (ga - gb) / Math.max(ga, gb); if (Math.abs(r) > (quick ? .14 : .2)) { changed++; if (r > 0) up++; } }
         }
-        move /= Math.max(1, mt);
-        double det = (newD - oldD) / Math.max(1, Math.max(newD, oldD));
-        dbgMed = med; dbgSpread = q9 - q1; dbgMove = (float) move; dbgDetail = (float) det; dbgTiles = tiles; dbgChanged = changed; dbgMoved = moved;
-        boolean exp = Math.abs(med) >= 4 && q9 - q1 <= Math.max(5, Math.abs(med) * .9) && agree >= regions * (quick ? .8 : .74);
-        boolean still = Math.abs(med) <= 2 && move < (quick ? 2.2 : 2.6) && moved <= mt * (quick ? .1 : .22);
-        boolean foc = still && tiles >= 3 && changed >= Math.max(2, tiles * (quick ? .34 : .4)) && Math.abs(det) > (quick ? .15 : .22);
-        return exp ? EXPOSURE : foc ? FOCUS : NONE;
+        dbgMed = med; dbgSpread = q9 - q1; dbgAgree = regions == 0 ? 0 : (float) agree / regions;
+        return Math.abs(med) >= 4 && q9 - q1 <= Math.max(5, Math.abs(med) * .9) && agree >= regions * (quick ? .8 : .74);
     }
 
     /** A dial turned slowly, such as a variable ND: the same shift everywhere, seen over a longer time. */

@@ -51,5 +51,23 @@ def jpg(x,q=80): return cv2.imdecode(cv2.imencode('.jpg',(x[...,::-1]*255+.5).as
 seqs['F_webcam']=(stat(jpg(frame(smooth(1,4,t,.6,1.6)))) for t in T); seqs['F_webcam_af']=(stat(jpg(frame(smooth(3.2,1,t,.6,.95)))) for t in T)
 seqs['E_webcam_click']=(stat(jpg(frame(1,smooth(0,-.67,t,.6,.8)))) for t in T); seqs['N_webcam']=(stat(jpg(frame(1))) for t in T); seqs['N_webcam_soft']=(stat(jpg(frame(3,noise=.012),70)) for t in T)
 seqs['N_webcam_pan']=(stat(jpg(frame(1,T=(smooth(0,500,t,.5,2.4),0)))) for t in T); seqs['N_webcam_person']=(stat(jpg(frame(1,extra=person(t)))) for t in T); seqs['N_webcam_hand']=(stat(jpg(frame(1,T=w[i]*1.5))) for i in range(N))
-for k,v in seqs.items(): np.stack(list(v)).tofile(f'{out}/{k}.raw')
+# long and slow pulls, pulls that begin very soft, and what comes after a pull. P = how long a tool stays, checked frame by frame.
+def soft(x,g): return x if g<.3 else cv2.GaussianBlur(x,(0,0),g)
+def deep(a,b,t0,t1,f=1,nz=.006): 
+    for t in T: x=soft(F[f],smooth(a,b,t,t0,t1)); yield stat(np.clip(x+rng.normal(0,nz,(720,1280,1)).astype('f4'),0,1))
+seqs['F_deep']=deep(16,5,.6,1.6); seqs['F_deep_far']=deep(26,2,.6,2.2); seqs['F_deep_noisy']=deep(14,4,.6,1.5,1,.015); seqs['F_deep_out']=deep(4,18,.6,1.5)
+def lng(fn,sec): return (stat(fn(i/HZ)) for i in range(int(sec*HZ)))
+seqs['P_pull_6s']=lng(lambda t:frame(smooth(.8,3.8,t,.6,6.6)),7.2); seqs['P_pull_10s']=lng(lambda t:frame(smooth(3.6,1,t,.6,10.6)),11)
+seqs['P_rack']=lng(lambda t:frame(2.2-1.4*np.cos(max(0,t-.6)*1.1)),8); seqs['P_deep_5s']=lng(lambda t:np.clip(soft(F[1],smooth(18,1,t,.6,5.6))+rng.normal(0,.006,(720,1280,1)).astype('f4'),0,1),6)
+seqs['P_iris_5s']=lng(lambda t:frame(1,smooth(0,-2.5,t,.6,5.6)),6)
+hw=np.cumsum(rng.normal(0,.7,(400,2)),0); seqs['P_hand_pull']=lng(lambda t:frame(smooth(.9,3.5,t,.6,5.6),T=hw[int(t*HZ)]*.8),6)
+# a pull, then a person who talks and moves: the tool must go away
+def talk(t):
+    def e(x):
+        dx=int(26*np.sin(t*3.1)+14*np.sin(t*7.3)); dy=int(10*np.sin(t*5.2)); cv2.ellipse(x,(640+dx//2,560),(170,260),0,0,360,(.33,.28,.26),-1); cv2.circle(x,(640+dx,250+dy),95,(.5,.42,.38),-1); cv2.ellipse(x,(640+dx,300+dy),(26,int(6+9*abs(np.sin(t*9)))),0,0,360,(.2,.15,.14),-1); return x
+    return e
+seqs['Q_talk_after']=lng(lambda t:frame(smooth(3,1,t,.6,1.4),extra=talk(t)),9); seqs['Q_hand_after']=lng(lambda t:frame(smooth(3,1,t,.6,1.4),T=hw[int(t*HZ)]*1.2),9); seqs['N_talk']=lng(lambda t:frame(1,extra=talk(t)),4); seqs['N_talk_soft']=lng(lambda t:frame(3,extra=talk(t)),4)
+only=sys.argv[2].split(',') if len(sys.argv)>2 else None
+for k,v in seqs.items():
+  if only is None or any(k.startswith(o) for o in only): np.stack(list(v)).tofile(f'{out}/{k}.raw')
 print(len(seqs),'sequences')

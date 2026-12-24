@@ -26,13 +26,13 @@ const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted()
 /* what to do with the phone, and the way to correct the picture by hand */
 let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&S.turn!=='wide'&&seenVert!==key);$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
 const goal={fc:0,pk:0},offT={};let raf=0,ft=0;
-/* up in 50 ms, away in 240 ms, whatever the screen's refresh rate */
-const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/50):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}draw();if(more)raf=requestAnimationFrame(step)};
+/* up in 30 ms, away in 240 ms, whatever the screen's refresh rate */
+const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/30):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}draw();if(more)raf=requestAnimationFrame(step)};
 const kick=()=>{if(!raf){ft=performance.now();raf=requestAnimationFrame(step)}};
 const calm=()=>{goal.fc=goal.pk=0;kick()};
-/* a tool comes up by itself when the camera changes, and stays a moment after the last change */
-const STAY={short:1500,normal:3000,long:6000},stay=()=>STAY[S.stay]||3000;
-const pop=(k,label)=>{if(!S.auto||rolling||client||open||mode!=='mon')return;clearTimeout(offT[k]);goal[k==='fc'?'pk':'fc']=0;goal[k]=1;kick();if(cur===2)say(label);offT[k]=setTimeout(()=>{goal[k]=0;kick()},stay())};
+/* A tool comes up by itself when the camera changes and stays for as long as you are working: every sign that the change goes on (keep) holds it, and the time you chose begins after the last one. Also during a take. */
+const STAY={short:2500,normal:4500,long:9000},stay=()=>STAY[S.stay]||4500,sign={},until={};
+const pop=(k,label,keep)=>{const n=performance.now();if(!S.auto&&!sl||client||open||mode!=='mon'||(sl&&sl.k!==(k==='fc'?1:0)))return;if(keep&&!(goal[k]&&n-sign[k]<2500))return;sign[k]=n;until[k]=Math.max(until[k]||0,n+(keep?2500:stay()));goal[k==='fc'?'pk':'fc']=0;goal[k]=1;kick();if(cur===2&&!keep)say(label);clearTimeout(offT[k]);const f=()=>{const left=until[k]-performance.now();if(sl||left>20)offT[k]=setTimeout(f,sl?400:left);else{goal[k]=0;until[k]=0;kick()}};offT[k]=setTimeout(f,until[k]-n)};
 /* ---------- monitor ---------- */
 let cur=2,last=1,open=false,peek=false,rolling=false,tm,idleT,rt,rs=0,soundBad='',camFps=0;
 const say=t=>{$('name').textContent=t;$('name').style.opacity=1;clearTimeout(tm);tm=setTimeout(()=>$('name').style.opacity=0,1700)};
@@ -48,23 +48,34 @@ let wr=0;const glide=(n,from,to,d,done)=>{const t=performance.now(),f=x=>{const 
 const flip=()=>go(cur===2?last:2);
 const zoomAt=(x,y)=>{W.zx=Math.min(.8,Math.max(.2,(x-rect.x)/rect.w));W.zy=Math.min(.8,Math.max(.2,(y-rect.y)/rect.h));$('loc').style.left=(W.zx-.2)*100+'%';$('loc').style.top=(W.zy-.2)*100+'%';draw()};
 const poke=()=>{facing();$('idle').hidden=true;clearTimeout(idleT);if(mode==='mon'&&!rolling&&S.remind)idleT=setTimeout(()=>{if(mode==='mon'&&!rolling&&!open&&!client)$('idle').hidden=false},25000)};
-let s=null,tapT=0,tapP=null,hold;
+let s=null,tapT=0,tapP=null,hold,sl=null;
 const pd=e=>{if(mode!=='mon'||s||e.target.closest('button,#list,.scr,#ring2,#ask'))return;poke();if(open){setList(false);return}if(wr){cancelAnimationFrame(wr);wr=0;show(cur)}
- s={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId,ax:'',p:0};clearTimeout(hold);hold=setTimeout(()=>{if(s&&!s.ax&&!client&&cur!==2){peek=true;show(2);say(T('Clean picture'))}},320)};
+ s={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId,ax:'',p:0,two:!client&&e.timeStamp-tapT<340&&tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<70};clearTimeout(hold);if(s.two){clearTimeout(zt);clearTimeout(aft);$('fbox').hidden=true}else hold=setTimeout(()=>{if(s&&!s.ax&&!client&&cur!==2){peek=true;show(2);say(T('Clean picture'))}},320)};
 const pm=e=>{if(!s||e.pointerId!==s.id||peek)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+ if(s.two){if(!s.ax){if(Math.hypot(dx,dy)<8)return;const hor=Math.abs(dx)>Math.abs(dy);s.ax='pull';s.hor=hor;s.x=e.clientX;s.y=e.clientY;pull(cur<2?1:cur>2?0:hor?0:1)}else if(sl)pullTo(s.hor?dx:-dy);return}
  if(!s.ax){if(Math.hypot(dx,dy)<10)return;s.ax=Math.abs(dx)>Math.abs(dy)?'x':'y';clearTimeout(hold)}
  if(s.ax==='x'&&!client){const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){show(cur);return}s.p=Math.min(1,Math.abs(dx)/rect.w*1.5);wipe(n,s.p,d);say(T(TOOLS[n]))}};
 const pu=e=>{if(!s||e.pointerId!==s.id)return;clearTimeout(hold);const g=s,dx=e.clientX-g.x,dy=e.clientY-g.y,dt=Math.max(1,e.timeStamp-g.t),off=e.type==='pointercancel';s=null;
  if(peek){peek=false;show(cur);say(T(TOOLS[cur]));return}
+ if(g.ax==='pull'){tapT=0;pullEnd();return}
  if(g.ax==='x'){if(client)return;const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){bump(d);return}const yes=!off&&(Math.abs(dx)>rect.w*.25||(Math.abs(dx)>24&&Math.abs(dx)/dt>.35));glide(n,g.p,yes?1:0,d,()=>{if(yes)go(n);else{show(cur);say(T(TOOLS[cur]))}});return}
  if(off)return;if(g.ax==='y'){if(Math.abs(dy)<34||rolling)return;if(client){if(dy<0)setClient(false)}else if(dy<0)setList(true);else setClient(true);return}
  if(client)return;focusTap(e.clientX,e.clientY);const near=tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<60;
- if(e.timeStamp-tapT<320&&near){tapT=0;clearTimeout(zt);flip()}else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];if(cur===4){const p=tapP;clearTimeout(zt);zt=setTimeout(()=>{if(cur===4){const k=1/2.5;zoomAt(rect.x+rect.w*(W.zx+((p[0]-rect.x)/rect.w-.5)*k),rect.y+rect.h*(W.zy+((p[1]-rect.y)/rect.h-.5)*k))}},330)}}};let zt;
+ if(e.timeStamp-tapT<320&&near){tapT=0;clearTimeout(zt);clearTimeout(aft);$('fbox').hidden=true;flip()}else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];if(cur===4){const p=tapP;clearTimeout(zt);zt=setTimeout(()=>{if(cur===4){const k=1/2.5;zoomAt(rect.x+rect.w*(W.zx+((p[0]-rect.x)/rect.w-.5)*k),rect.y+rect.h*(W.zy+((p[1]-rect.y)/rect.h-.5)*k))}},330)}}};let zt;
 addEventListener('pointerdown',pd);addEventListener('pointermove',pm);addEventListener('pointerup',pu);addEventListener('pointercancel',pu);addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- touch to focus ---------- */
-let fT,noTap=false;const focusTap=(x,y)=>{const a=(x-rect.x)/rect.w,b=(y-rect.y)/rect.h;if(a<0||a>1||b<0||b>1||src.sample||!src.on)return;const f=$('fbox');
- if(!EM.tap(a,b,cur===4)){if(!noTap&&!rolling){noTap=true;toast(T('Tapping cannot move the focus over this connection.'))}return}
- f.className='';f.hidden=true;void f.offsetWidth;f.style.left=a*100+'%';f.style.top=b*100+'%';f.hidden=false;EM.buzz(12);clearTimeout(fT);fT=setTimeout(()=>f.hidden=true,3500)};
+let fT,aft,whyT=0;
+const tellWhy=(r,now)=>{if(r==='ask'){useFuji();return}const n=performance.now();if(!now&&n-whyT<15000)return;whyT=n;toast(T(r),7000)};
+const focusTap=(x,y)=>{const a=(x-rect.x)/rect.w,b=(y-rect.y)/rect.h;if(a<0||a>1||b<0||b>1||src.sample||!src.on)return;const f=$('fbox'),can=src.tap||cam.tap;clearTimeout(aft);
+ if(can){f.className='';f.hidden=true;void f.offsetWidth;f.style.left=a*100+'%';f.style.top=b*100+'%';f.hidden=false;EM.buzz(12);clearTimeout(fT);fT=setTimeout(()=>f.hidden=true,3500)}
+ aft=setTimeout(()=>{const r=EM.tap(a,b,cur===4);if(r){f.hidden=true;if(!rolling)tellWhy(r)}},230)};      /* a moment, because a second tap may follow */
+/* ---------- double tap and slide ----------
+   On Peaking and Punch-in the finger pulls the focus, on Waveform and False color the exposure.
+   On the clean picture sideways is focus, up and down is exposure. */
+const pull=k=>{sl={k,v:0,q:0};dial(k,'',-1);if(src.sample){sl.f=+$('foc').value;sl.e=+$('exp').value;pop(k?'fc':'pk','');return}const r=src.on?EM.slide(k,0,0,S.slide||'auto'):'';if(r){sl=null;$('dial').hidden=true;tellWhy(r,true);return}pop(k?'fc':'pk','')};
+const pullTo=px=>{if(S.flip&&!sl.k)px=-px;sl.v=sl.k?Math.round(px/34):px/rect.w;if(src.sample){if(sl.k)$('exp').value=sl.e+sl.v/3;else $('foc').value=sl.f+sl.v*2.4;const f=+$('foc').value,e=+$('exp').value;EM.sample(f,e);dial(sl.k,sl.k?(e>0?'+':'')+e.toFixed(1)+' EV':'',sl.k?(e+3)/5:f/4)}else if(!sl.q)sl.q=requestAnimationFrame(()=>{if(sl){sl.q=0;EM.slide(sl.k,sl.v,1,'')}});pop(sl.k?'fc':'pk','')};
+const pullEnd=()=>{if(!sl)return;const o=sl;sl=null;if(o.q)cancelAnimationFrame(o.q);if(!src.sample)EM.slide(o.k,o.v,2,'');pop(o.k?'fc':'pk','');clearTimeout(dialT);dialT=setTimeout(()=>$('dial').hidden=true,1100)};
+let dialT;const dial=(k,t,at)=>{clearTimeout(dialT);$('dial').hidden=false;$('dn').textContent=T(k?'Exposure':'Focus');$('dt').textContent=t;$('dm').hidden=at<0;$('dm').style.left=at*100+'%';if(!sl)dialT=setTimeout(()=>$('dial').hidden=true,1100)};
 /* ---------- where a take is saved ---------- */
 const where=()=>src.rec&&cam.on&&cam.movie?['Phone and camera','Saving on the phone and in the camera']:src.rec?['Phone','Saving on the phone']:src.sample?['Practice','Practice, nothing is saved']:cam.on&&cam.movie?['Camera','Recording in the camera']:['Camera only','The phone saves nothing. Press record on the camera.'];
 const place=()=>{const w=where();$('where').textContent=T(w[0]);if(!rolling){$('rw').textContent=T(w[1]);$('rw').className=''}};
@@ -73,7 +84,7 @@ const rwBad=t=>{$('rw').textContent=T(t);$('rw').className='bad';EM.buzz(200)};
 const ring=()=>$('ring2').hidden=!(src.sample&&mode==='mon'&&!client);
 $('foc').oninput=$('exp').oninput=()=>{poke();EM.sample(+$('foc').value,+$('exp').value)};
 /* ---------- shoots ---------- */
-const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett','newsh','media'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
+const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett','newsh','media'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('dial').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
 const setListQuiet=()=>{open=false;$('list').classList.remove('on')};
 const shotNow=()=>shoot.shots[shoot.i]||shoot.shots[0];
 const save=()=>{if(shoot&&!(shoot.free&&!anyTake()))EM.save(JSON.stringify(shoot))};
@@ -133,14 +144,14 @@ const need=()=>{const x=shotNow(),b=$('need'),real=src.on&&!src.sample;const at=
 $('need').onclick=()=>{camFps=shotNow().fps;need()};$('idle').onclick=poke;$('snd').onclick=()=>$('snd').hidden=true;
 $('vert').onclick=()=>{seenVert=turn+'/'+pillar+'/'+shoot.i;facing()};$('turn').onclick=()=>{turn={0:1,1:3,2:0,3:0}[turn];layout();poke()};
 /* ---------- recording ---------- */
-const recOn=fromCam=>{if(rolling||(mode!=='mon'&&!(mode==='take'&&fromCam)))return;if(mode==='take')screen('mon');if(client)setClient(false);if(open)setList(false);if(wr){cancelAnimationFrame(wr);wr=0}s=null;place();rolling=true;soundBad='';saveBad='';cur=2;goal.fc=goal.pk=W.fc=W.pk=0;show(2);ticks();clearTimeout(idleT);$('idle').hidden=true;$('snd').hidden=true;$('hud').hidden=true;$('roll').hidden=false;$('rec').classList.add('on');rs=Date.now();$('tc').textContent='0:00';rt=setInterval(()=>$('tc').textContent=mmss((Date.now()-rs)/1000),250);EM.buzz(30);const x=shotNow();EM.rec(true,!!fromCam,`${shoot.project||T('Shoot')} - ${x.n} - ${T('Take').toLowerCase()} ${x.takes.length+1}`);stillAt=x.id+'_'+(x.takes.length+1)+'.jpg';stillT=setTimeout(()=>{stillT=0;EM.still(shoot.id,stillAt)},1000)};let stillT=0,stillAt='';
+const recOn=fromCam=>{if(rolling||(mode!=='mon'&&!(mode==='take'&&fromCam)))return;if(mode==='take')screen('mon');if(client)setClient(false);if(open)setList(false);if(wr){cancelAnimationFrame(wr);wr=0}s=null;pullEnd();place();rolling=true;soundBad='';saveBad='';show(cur);clearTimeout(idleT);$('idle').hidden=true;$('snd').hidden=true;$('hud').hidden=true;$('roll').hidden=false;$('rec').classList.add('on');rs=Date.now();$('tc').textContent='0:00';rt=setInterval(()=>$('tc').textContent=mmss((Date.now()-rs)/1000),250);EM.buzz(30);const x=shotNow();EM.rec(true,!!fromCam,`${shoot.project||T('Shoot')} - ${x.n} - ${T('Take').toLowerCase()} ${x.takes.length+1}`);stillAt=x.id+'_'+(x.takes.length+1)+'.jpg';stillT=setTimeout(()=>{stillT=0;EM.still(shoot.id,stillAt)},1000)};let stillT=0,stillAt='';
 const recOff=fromCam=>{if(!rolling)return;rolling=false;clearInterval(rt);if(stillT){clearTimeout(stillT);stillT=0;EM.still(shoot.id,stillAt)}const en=Date.now(),x=shotNow();$('rec').classList.remove('on');$('roll').hidden=true;EM.buzz(30);EM.rec(false,!!fromCam,'');
  x.takes.push({k:x.takes.length+1,start:iso(rs),end:iso(en),sec:Math.round((en-rs)/100)/10,good:false,flag:soundBad,still:stillAt});saving=x.takes[x.takes.length-1];savingIn=[shoot.id,shoot.project];$('tksave').textContent=saveBad?'':src.rec?T('Saving...'):'';save();$('tkname').textContent=T('{0}, take {1}, {2}',x.n,x.takes.length,mmss((en-rs)/1000));$('tkflag').textContent=[saveBad,soundBad].filter(Boolean).map(t=>T(t)).join(' ');screen('take')};
 let saving=null,savingIn=['',''],saveBad='';
 const toggle=()=>rolling?recOff():recOn();
 let ht=0,hf=0;const hr=$('rec'),hring=v=>$('ring').style.strokeDasharray=v+' 100';
 const hstop=()=>{clearTimeout(ht);cancelAnimationFrame(hf);ht=hf=0;hring(0)};
-hr.onpointerdown=e=>{e.preventDefault();try{hr.setPointerCapture(e.pointerId)}catch{}if(rolling){recOff();return}hstop();const t=performance.now(),f=x=>{hring(Math.min(100,Math.max(0,(x-t)/3.8)));hf=requestAnimationFrame(f)};hf=requestAnimationFrame(f);ht=setTimeout(()=>{hstop();recOn()},380)};
+hr.onpointerdown=e=>{e.preventDefault();if(e.target.id==='where'&&!rolling){sfrom='mon';settings();return}try{hr.setPointerCapture(e.pointerId)}catch{}if(rolling){recOff();return}hstop();const t=performance.now(),f=x=>{hring(Math.min(100,Math.max(0,(x-t)/3.8)));hf=requestAnimationFrame(f)};hf=requestAnimationFrame(f);ht=setTimeout(()=>{hstop();recOn()},380)};
 hr.onpointerup=hr.onpointercancel=()=>{if(ht){hstop();if(!rolling)say(T('Hold to record'))}};
 hr.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')toggle()};
 $('again').onclick=()=>{enter(T('Take {0}',shotNow().takes.length+1))};
@@ -161,6 +172,7 @@ $('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();if(!v)r
 $('fmt').onclick=e=>{const b=e.target.closest('button');if(!b)return;shotNow().f=S.f=b.dataset.f;EM.settings(JSON.stringify(S));save();bar();layout();rows()};
 $('close').onclick=()=>setList(false);$('bar').onclick=()=>{poke();setList(true)};
 /* ---------- wrap ---------- */
+const resume=()=>{screen('mon');show(cur);ticks();bar();layout();poke()};
 const wrap=()=>{shoot.finished=true;save();const L=real(),d=L.filter(x=>x.done).length,m=L.filter(x=>!x.done),t=L.reduce((a,x)=>a+x.takes.length,0);
  $('wtitle').textContent=!t?T('Nothing recorded yet'):m.length===1?T('1 shot missing'):m.length?T('{0} shots missing',m.length):T('You have every shot');
  $('wtext').textContent=m.length&&t?m.map(x=>x.n).join(', '):T('Good shots: {0}. Takes: {1}.',d,t);if(L.some(x=>x.takes.some(k=>k.file)))$('wtext').textContent+=' '+T('The takes on this phone are in the gallery, album Eiger Monitor.');
@@ -173,45 +185,59 @@ $('back').onclick=()=>{shoot.finished=false;enter(shotNow().n)};$('new').onclick
 /* ---------- settings ---------- */
 const settings=()=>{const o=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`,sel=(k,L)=>`<select data-k="${k}">${L.map(x=>o(x[0],x[1])).join('')}</select>`,tg=k=>`<label class="tg"><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}></label>`,f=(l,h,c)=>`<div class="f"><div>${esc(T(l))}${h?`<small>${esc(T(h))}</small>`:''}</div><div>${c}</div></div>`;
  const luts=JSON.parse(EM.luts());
- $('sform').innerHTML=f('Your camera records in','',sel('curve',CURVES.map(c=>[c[0],T(c[1])])))+f('Look','A .cube file made for your log. Without one, the app makes a normal picture.',`<div class="row">${sel('lut',[['',T('Normal picture')]].concat(luts.map(x=>[x,x.replace(/\.cube$/i,'')])))}<button class="b" id="lutadd">${esc(T('Add a .cube file'))}</button></div>`)
- +f('Tools appear by themselves','Peaking when you focus or zoom, false color when you change the exposure.',tg('auto'))+f('How long they stay','',sel('stay',[['short',T('Short')],['normal',T('Normal')],['long',T('Long')]]))+f('Record on the phone','Automatic records when the picture comes straight from the camera by USB. Without a card in the camera this is the only copy.',sel('rec',[['auto',T('Automatic')],['on',T('Always')],['off',T('Never')]]))+f('After each take','The take is always saved on the phone first. A move removes it from the phone only when the copy on the drive is identical.',`<div class="row">${sel('after',[['none',T('Keep on the phone')],['copy',T('Also copy to a drive')],['move',T('Move to a drive')]])}<button class="b" id="drv">${esc(EM.driveName()?T('Drive: {0}',EM.driveName()):T('Choose a drive or folder'))}</button></div>`)+f('Turn the screen with the phone','The app also notices when the camera is put on its side.',sel('turn',[['auto',T('Automatic')],['wide',T('Always horizontal')],['tall',T('Always vertical')]]))+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))
- +f('Fujifilm camera by USB','With the camera on USB TETHER SHOOTING AUTO: live picture, tap to focus and, where the camera allows it, record. Fujifilm says that controlling a camera from other software can end its warranty.',tg('control'))
- +f('Name in the client view','',`<input type="text" data-k="name" maxlength="40" value="${esc(S.name)}">`)+f('HDMI range','Change this only if the picture looks washed out or too hard.',sel('range',[['auto',T('Automatic')],['limited',T('Limited')],['full',T('Full')]]))
+ const h=t=>`<h3>${esc(T(t))}</h3>`;
+ $('sform').innerHTML=h('Where takes are saved')+`<p class="now">${esc(T(where()[1]))}${src.free&&src.free<1e6?'. '+esc(T('{0} GB free on the phone',src.free)):''}</p>`
+ +f('Record on the phone','Automatic records when the picture comes straight from the camera by USB. Without a card in the camera this is the only copy.',sel('rec',[['auto',T('Automatic')],['on',T('Always')],['off',T('Never')]]))+f('After each take','The take is always saved on the phone first. A move removes it from the phone only when the copy on the drive is identical.',`<div class="row">${sel('after',[['none',T('Keep on the phone')],['copy',T('Also copy to a drive')],['move',T('Move to a drive')]])}<button class="b" id="drv">${esc(EM.driveName()?T('Drive: {0}',EM.driveName()):T('Choose a drive or folder'))}</button></div>`)
+ +h('Camera')+`<div id="cam"></div>`+f('Fujifilm camera by USB','With the camera on USB TETHER SHOOTING AUTO: live picture, focus, exposure and, where the camera allows it, record. Fujifilm says that controlling a camera from other software can end its warranty.',tg('control'))
+ +h('Tools')+f('Tools appear by themselves','Peaking when you focus or zoom, false color when you change the exposure.',tg('auto'))+f('How long they stay','Counted from when you stop. While you are still pulling they always stay.',sel('stay',[['short',T('Short')],['normal',T('Normal')],['long',T('Long')]]))
+ +f('Double tap and slide changes','The exposure, when you slide on Waveform or False color, or up and down on the clean picture.',sel('slide',[['auto',T('Automatic')],['iso',T('ISO')],['iris',T('Aperture')],['bias',T('Exposure compensation')]]))+f('Slide the focus the other way','',tg('flip'))
+ +h('Picture')+f('Your camera records in','',sel('curve',CURVES.map(c=>[c[0],T(c[1])])))+f('Look','A .cube file made for your log. Without one, the app makes a normal picture.',`<div class="row">${sel('lut',[['',T('Normal picture')]].concat(luts.map(x=>[x,x.replace(/\.cube$/i,'')])))}<button class="b" id="lutadd">${esc(T('Add a .cube file'))}</button></div>`)
+ +f('HDMI range','Change this only if the picture looks washed out or too hard.',sel('range',[['auto',T('Automatic')],['limited',T('Limited')],['full',T('Full')]]))+f('Turn the screen with the phone','The app also notices when the camera is put on its side.',sel('turn',[['auto',T('Automatic')],['wide',T('Always horizontal')],['tall',T('Always vertical')]]))
+ +h('App')+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))+f('Name in the client view','',`<input type="text" data-k="name" maxlength="40" value="${esc(S.name)}">`)
  +f('Practice picture','A picture inside the app, to try everything without a camera.',`<button class="b" id="practice">${esc(T(src.sample?'Stop practising':'Use the practice picture'))}</button>`)+f('Technical information','Send this if something does not work.',`<div class="row"><button class="b" id="cpy">${esc(T('Copy'))}</button></div>`)+`<pre id="info">${esc(EM.info())}</pre>`;
+ panel(EM.panel()?null:false);
  for(const e of document.querySelectorAll('#sform [data-k]')){if(e.tagName==='SELECT')e.value=S[e.dataset.k]||'';e.onchange=()=>{S[e.dataset.k]=e.type==='checkbox'?e.checked:e.value;EM.settings(JSON.stringify(S))}}
  $('lutadd').onclick=()=>EM.pickLut();$('drv').onclick=()=>EM.pickDrive();$('practice').disabled=src.on&&!src.sample;$('practice').onclick=()=>{const w=src.sample;start();EM.practice(!w)};$('cpy').onclick=()=>{EM.copy(EM.info());toast(T('Copied'))};screen('sett')};
-$('gear').onclick=settings;$('sback').onclick=()=>start();
+/* what the camera itself says: its cards and the settings that may be changed from here */
+const panel=d=>{const c=$('cam');if(!c)return;if(d===false){c.innerHTML=`<p class="now">${esc(T(src.direct?'In webcam mode the camera sends its picture but takes no orders. On a Fujifilm, choose USB TETHER SHOOTING AUTO instead.':'Its cards and settings appear here when the camera is connected by USB, on USB TETHER SHOOTING AUTO. HDMI only carries the picture.'))}</p>`;return}if(!d){c.innerHTML=`<p class="now">${esc(T('Asking the camera...'))}</p>`;return}
+ c.innerHTML=d.cards.map((k,i)=>`<div class="f"><div>${esc(T('Card {0}',i+1))}${k[0]?`<small>${esc(k[0])}</small>`:''}</div><div>${esc(T('{0} GB free of {1}',k[1],k[2]))}</div></div>`).join('')+d.rows.map(x=>`<div class="f"><div>${esc(T(x.n))}${x.n==='Movie card'?`<small>${esc(T('Fujifilm does not publish what each number means. Look at the camera after a change.'))}</small>`:''}</div><div>${x.locked?esc(x.now)+`<small>${esc(T('Set on the camera'))}</small>`:`<select data-p="${x.p}">${x.v.map((v,i)=>`<option value="${v}" ${x.t[i]===x.now?'selected':''}>${esc(x.t[i])}</option>`).join('')}</select>`}</div></div>`).join('')||`<p class="now">${esc(T('The camera does not list any settings in this mode.'))}</p>`;
+ for(const e of c.querySelectorAll('select'))e.onchange=()=>EM.change(+e.dataset.p,+e.value);if(d.error)toast(T(d.error))};
+let sfrom='start';$('gear').onclick=()=>{sfrom='start';settings()};$('cog').onclick=()=>{sfrom='mon';settings()};$('sback').onclick=()=>{if(sfrom==='mon'&&shoot&&src.on)resume();else start()};
+$('host').onclick=()=>EM.release();
 /* ---------- messages ---------- */
-let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)};
+let tt;const toast=(t,ms)=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms||3500)};
 const ask=(t,yes,fn)=>{$('askt').textContent=t;$('asky').textContent=yes;$('askn').textContent=T('Cancel');$('ask').hidden=false;$('asky').onclick=()=>{$('ask').hidden=true;fn()};$('askn').onclick=()=>$('ask').hidden=true};
 const srcText=()=>{$('src').textContent=src.sample?T('Practice picture'):src.on?T('Picture from the camera')+(cam.on?', '+cam.model:''):T('No camera connected');$('go').hidden=!src.on;$('conn').hidden=src.on;$('connt').textContent=T('Connect the camera');$('connp').textContent=T('The picture opens by itself. Use an HDMI capture adapter, or a USB cable with the camera set to USB WEBCAM or USB TETHER SHOOTING AUTO.')};
+const useFuji=()=>{if($('ask').hidden)ask(T('A Fujifilm camera is connected in tether mode. Use its live picture and control it from here? Fujifilm says that controlling a camera from other software can end its warranty.'),T('Use it'),()=>{S.control=true;EM.settings(JSON.stringify(S))})};
 /* ---------- what the phone tells us ---------- */
 window.EMev=(n,d)=>{switch(n){
- case 'source':{const was=src.on;if(was!==d.on)noTap=false;src=d;srcText();ring();place();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='start'&&!was&&d.on&&$('ask').hidden){monitor();break}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();if(shoot.free&&!anyTake()&&!rolling)start();toast(T('The picture is gone. Check the cable.'))}}break}
- case 'auto':poke();d.k==='exposure'?pop('fc',T('Exposure')):pop('pk',T(d.k==='zoom'?'Zoom':'Focusing'));break;
+ case 'source':{const was=src.on;if(was!==d.on)whyT=0;src=d;srcText();ring();place();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='start'&&!was&&d.on&&$('ask').hidden){monitor();break}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();if(shoot.free&&!anyTake()&&!rolling)start();toast(T('The picture is gone. Check the cable.'))}}break}
+ case 'auto':if(!d.keep)poke();d.k==='exposure'?pop('fc',T('Exposure'),d.keep):pop('pk',T(d.k==='zoom'?'Zoom':'Focusing'),d.keep);break;
+ case 'slid':if(d.error){if(sl)sl=null;$('dial').hidden=true;tellWhy(d.error,true)}else{dial(d.k,d.t,d.at);pop(d.k?'fc':'pk','')}break;
+ case 'panel':if(mode==='sett')panel(d);break;
  case 'turn':if(S.turned!==false){const w=turn%2;turn=(turn+d.q)%4;seenVert='';layout();if(mode==='mon'&&!rolling&&w!==turn%2){poke();say(T(turn%2?'The camera is on its side':'The camera is upright'))}}break;
  case 'shape':pillar=d.v;seenVert='';layout();break;
  case 'saving':break;
  case 'saved':if(d.ok){const k=saving;if(k&&(k.gone||!mark(savingIn[0],k.start,q=>{q.file=d.name;q.uri=d.uri;q.mb=d.mb}))){EM.remove('x','',JSON.stringify([d.uri]),false);break}if(k&&S.after!=='none')copyTakes([{uri:d.uri,file:d.name,start:k.start}],S.after==='move',true,savingIn);$('tksave').textContent=T('Saved on the phone, {0} MB',d.mb);if(d.mute)$('tkflag').textContent=[$('tkflag').textContent,T('This take has no sound.')].filter(Boolean).join(' ')}else{$('tksave').textContent='';if(rolling){saveBad=d.error;rwBad(d.error)}else $('tkflag').textContent=T(d.error)}break;
  case 'movie':if(d.on&&!d.ok&&rolling)rwBad('The camera did not start. Press record on the camera.');break;
  case 'focus':$('fbox').className=d.r===1?'ok':d.r===0?'bad':'';clearTimeout(fT);fT=setTimeout(()=>$('fbox').hidden=true,d.r===2?900:1500);if(mode==='mon')pop('pk',T('Focusing'));break;
- case 'hint':ask(T('A Fujifilm camera is connected in tether mode. Use its live picture and control it from here? Fujifilm says that controlling a camera from other software can end its warranty.'),T('Use it'),()=>{S.control=true;EM.settings(JSON.stringify(S))});break;
+ case 'hint':useFuji();break;
  case 'copy':copyNews(d);break;
  case 'removed':break;
  case 'drive':if(d.error)toast(T(d.error));else{toast(T('Drive: {0}',d.name||'?'));if(mode==='sett')settings();else if(mode==='media'){media();if(afterPick){const f=afterPick;afterPick=null;if(d.name)f()}}}break;
  case 'insets':I=d;layout();break;
- case 'camera':{const was=cam;cam=d;srcText();place();if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
+ case 'camera':{const was=cam;cam=d;srcText();place();$('host').hidden=!d.host;if(mode==='sett'&&was.on!==d.on)panel(EM.panel()?null:false);if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
  case 'rec':if(mode==='mon')toggle();break;
  case 'sound':soundBad=soundBad||d.t;break;
  case 'pack':if(d.error)toast(T(d.error));else{if(rolling||(mode==='mon'&&!(shoot.free&&!anyTake())))toast(T('A new shoot arrived. You find it on the start screen.'));else openShoot(d.id)}break;
  case 'sent':$('wmsg').textContent=T(d.ok?'Sent. It is in the project now.':d.error);break;
  case 'lut':if(d.error)toast(T(d.error));else{S.lut=d.name;EM.settings(JSON.stringify(S));if(mode==='sett')settings()}break;
  case 'back':back();break}};
-const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='media'){$('mback').onclick();return}if(mode==='mon'&&shoot.free&&!anyTake()){start();return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
+const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='media'){$('mback').onclick();return}if(mode==='sett'){$('sback').onclick();return}if(mode==='mon'&&shoot.free&&!anyTake()){start();return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(mode==='mon'){const f={ArrowLeft:()=>client||rolling||go(cur-1),ArrowRight:()=>client||rolling||go(cur+1),ArrowUp:()=>client?setClient(false):rolling||setList(true),ArrowDown:()=>open?setList(false):rolling||setClient(true)}[e.key];if(f){e.preventDefault();poke();f()}}});
 /* fixed words */
-for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'New shoot',newb:'New shoot',nback:'Back',go:'Open the monitor',deltk:'Delete this take',tkb:'Takes',mt:'Takes',mback:'Back',mcopy:'Copy to a drive',mmove:'Move to a drive',msend:'Share',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
-$('addn').placeholder=T('Add a shot');$('rec').setAttribute('aria-label',T('Record'));
+for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'New shoot',newb:'New shoot',nback:'Back',go:'Open the monitor',deltk:'Delete this take',tkb:'Takes',mt:'Takes',mback:'Back',mcopy:'Copy to a drive',mmove:'Move to a drive',msend:'Share',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',host:'The phone is in control. Give it back',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
+$('addn').placeholder=T('Add a shot');$('rec').setAttribute('aria-label',T('Record'));$('cog').setAttribute('aria-label',T('Settings'));
 $('key').innerHTML=[['#e61414','Clipped'],['#f5cd28','+3 stops'],['#ee8ca0','+1'],['#28a546','Mid grey'],['#1e82be','\u22123'],['#1c3eaa','\u22125']].map(k=>`<li><i style="background:${k[0]}"></i>${esc(T(k[1]))}</li>`).join('');
 const waveLines=()=>{const g={flog2c:.391,flog2:.391,flog:.4595,slog3:.4105,clog3:.3434,vlog:.4233,nlog:.3637,rec709:.4895}[S.curve]||.39;$('wgrey').style.bottom=g*52+'%';$('wclip').style.bottom=(EM.clip?EM.clip():.9)*52+'%'};
 setInterval(()=>{if(cur===0||W.b===0)waveLines()},500);waveLines();

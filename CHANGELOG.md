@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.4.0: tools that keep up with you, and a finger on the lens
+- Focus pulls are noticed from coarse detail as well as fine, so a pull that begins very soft, a slow pull and a pull with the camera in the hand are seen while they happen. In the test pulls the soft ones were missed before and now take about a quarter of a second.
+- A tool stays for the whole time you are pulling. The time you choose in Settings begins after you stop.
+- Tools also come up during a take, and the tool you are on stays when you start recording.
+- Double tap and slide: focus on Peaking and Punch-in, exposure on Waveform and False color. On the clean picture sideways is focus, up and down is exposure.
+- In Fujifilm tether mode the lens position itself is read, so turning the focus ring is noticed directly.
+- Tapping to focus says why when it cannot, and what to change on the camera.
+- Settings open from the monitor. They begin with where takes are saved, and show the cards and settings of a camera in tether mode.
+- When the phone has to take control of the camera, the screen says so and one tap gives it back.
+
 ## V1.3.0: straight into the picture, and your takes in your hands
 - The monitor opens by itself when a picture arrives. No shoot, frame rate or format is asked first. It becomes a shoot only when something is recorded.
 - The first screen has the monitor, New shoot, Scan a QR code and your shoots. The presets are behind New shoot and the practice picture is in Settings.

@@ -110,3 +110,13 @@ JNIEXPORT jint JNICALL Java_com_eigervisuals_monitor_Uvc_region(JNIEnv *e, jclas
   int v[5] = {tp, l, tp + hh, l + w, (mx[8] | mx[9] << 8) & 0x0008}; for (int i = 0; i < 5; i++) { d[i * 2] = v[i] & 255; d[i * 2 + 1] = v[i] >> 8; }
   return uvc_set_ctrl(s->dev, t->bTerminalID, 0x14, d, 10);
 }
+/* The lens (0) or the shutter time (1) of a camera that offers it: now, lowest, highest. */
+JNIEXPORT jlongArray JNICALL Java_com_eigervisuals_monitor_Uvc_ctl(JNIEnv *e, jclass c, jlong h, jint what) {
+  In *s = (In *)(intptr_t)h; jlong v[3] = {0, 0, 0}; const enum uvc_req_code q[3] = {UVC_GET_CUR, UVC_GET_MIN, UVC_GET_MAX};
+  for (int i = 0; i < 3; i++) { uint16_t f = 0; uint32_t x = 0; int r = what == 0 ? uvc_get_focus_abs(s->dev, &f, q[i]) : uvc_get_exposure_abs(s->dev, &x, q[i]); if (r < 0) { v[1] = v[2] = r; break; } v[i] = what == 0 ? f : x; }
+  jlongArray a = (*e)->NewLongArray(e, 3); (*e)->SetLongArrayRegion(e, a, 0, 3, v); return a;
+}
+JNIEXPORT jint JNICALL Java_com_eigervisuals_monitor_Uvc_setCtl(JNIEnv *e, jclass c, jlong h, jint what, jlong v, jboolean manual) {
+  In *s = (In *)(intptr_t)h; if (manual) { if (what == 0) uvc_set_focus_auto(s->dev, 0); else uvc_set_ae_mode(s->dev, 1); }
+  return what == 0 ? uvc_set_focus_abs(s->dev, (uint16_t)v) : uvc_set_exposure_abs(s->dev, (uint32_t)v);
+}
