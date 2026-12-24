@@ -21,7 +21,7 @@ final class Compat {
             ContentResolver r = c.getContentResolver(); android.net.Uri u = r.insert(android.provider.MediaStore.Video.Media.getContentUri("external_primary"), v); if (u == null) throw new java.io.IOException("store"); f.uri = u.toString();
             android.os.ParcelFileDescriptor p = r.openFileDescriptor(u, "rw"); f.mux = new android.media.MediaMuxer(p.getFileDescriptor(), mp4);
             f.done = () -> { try { p.close(); } catch (java.io.IOException ignored) { } ContentValues d = new ContentValues(); d.put("is_pending", 0); r.update(u, d, null, null); }; f.drop = () -> { try { r.delete(u, null, null); } catch (Exception ignored) { } };
-        } else { java.io.File d = new java.io.File(c.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "Eiger Monitor"); d.mkdirs(); java.io.File x = new java.io.File(d, name + ".mp4"); f.mux = new android.media.MediaMuxer(x.getPath(), mp4); f.done = () -> android.media.MediaScannerConnection.scanFile(c, new String[]{x.getPath()}, (p, u) -> { }); f.uri = android.net.Uri.fromFile(x).toString(); f.drop = x::delete; }
+        } else { java.io.File d = new java.io.File(c.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "Eiger Monitor"); d.mkdirs(); java.io.File x = new java.io.File(d, name + ".mp4"); f.mux = new android.media.MediaMuxer(x.getPath(), mp4); f.done = () -> android.media.MediaScannerConnection.scanFile(c, new String[]{x.getPath()}, new String[]{"video/mp4"}, (p, u) -> { }); f.uri = android.net.Uri.fromFile(x).toString(); f.drop = x::delete; }
         return f;
     }
     static int mutable() { return Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0; }
