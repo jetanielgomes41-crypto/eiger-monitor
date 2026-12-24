@@ -71,7 +71,7 @@ if True:
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
     E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling'),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
-    adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); time.sleep(3); ok(E('shoot&&shoot.project')=='Café promo','a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
+    adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); ok(until0(E,"shoot&&shoot.project==='Café promo'"),'a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
     time.sleep(1); shot('09_wrap'); ok(E('mode')=='wrap','the shoot ends by itself after the last shot'); ok(E("[...document.querySelectorAll('#stills img')].map(i=>i.naturalWidth)")==[960,540],'stills are saved, the reel one vertical')
     E("EM.sendBack('emu1')"); time.sleep(3); shot('10_scanner')
@@ -104,9 +104,11 @@ if True:
         print('not found',words,re.findall(r'text="([^"]+)"',x)[:40]); return None
     ls2=lambda d: adb('shell',f'cd /sdcard/{d} && ls -l').decode()
     adb('shell','mkdir','-p','/sdcard/Drive'); E('EM.pickDrive()'); time.sleep(4); shot('12e_picker'); 
+    adb('shell','input','swipe','1200','700','1200','250','400'); time.sleep(2); shot('12e2_scrolled')
     p1=tap('Drive','Show roots','Android SDK built.*','sdk_g.*',sec=15)
     if p1!='Drive': tap('Drive',sec=10)
     p2=tap('Use this folder',sec=10); p3=tap('Allow',sec=10); time.sleep(3); shot('12f_chosen'); dn=E('EM.driveName()'); print('folder',p1,p2,p3,dn)
+    if dn!='Drive': adb('shell','am','force-stop','com.google.android.documentsui'); time.sleep(3)
     if dn!='Drive': print('NOT PROVEN the folder picker was not reached, copying is not checked here')
     else:
         E("window._c=[];{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='copy')_c.push(d);return o(n,d)}}"); E("wrap();media()"); time.sleep(1); shot('12g_takes'); size=lambda t:[l.split()[4] for l in t.splitlines() if l.endswith('.mp4')]; s0=size(ls2("'Movies/Eiger Monitor'"))

@@ -203,7 +203,7 @@ window.EMev=(n,d)=>{switch(n){
  case 'camera':{const was=cam;cam=d;srcText();place();if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
  case 'rec':if(mode==='mon')toggle();break;
  case 'sound':soundBad=soundBad||d.t;break;
- case 'pack':if(d.error)toast(T(d.error));else{if(mode==='mon'||rolling)toast(T('A new shoot arrived. You find it on the start screen.'));else openShoot(d.id)}break;
+ case 'pack':if(d.error)toast(T(d.error));else{if(rolling||(mode==='mon'&&!(shoot.free&&!anyTake())))toast(T('A new shoot arrived. You find it on the start screen.'));else openShoot(d.id)}break;
  case 'sent':$('wmsg').textContent=T(d.ok?'Sent. It is in the project now.':d.error);break;
  case 'lut':if(d.error)toast(T(d.error));else{S.lut=d.name;EM.settings(JSON.stringify(S));if(mode==='sett')settings()}break;
  case 'back':back();break}};
