@@ -1,5 +1,14 @@
 # Changelog
 
+## V1.3.0: straight into the picture, and your takes in your hands
+- The monitor opens by itself when a picture arrives. No shoot, frame rate or format is asked first. It becomes a shoot only when something is recorded.
+- The first screen has the monitor, New shoot, Scan a QR code and your shoots. The presets are behind New shoot and the practice picture is in Settings.
+- Takes and whole shoots can be deleted, with a question first. The movie on the phone goes too, copies on a drive stay.
+- Takes can be copied or moved to a drive, a card or any folder Android offers, by hand or after each take. Every copy is read back and compared before a move removes the take from the phone.
+- Takes can be played and shared from the app.
+- A Fujifilm camera in tether mode asks once whether to use it, instead of pointing to Settings.
+- The sound of a take is no longer left out when the phone is slow to start it.
+
 ## V1.2.0: recording on the phone, touch to focus, faster tools
 - The tools that appear by themselves come up sooner, stay longer (short, normal or long in Settings), and also come when you zoom.
 - The phone can record the picture it receives, with sound, into the gallery (album Eiger Monitor). Automatic does this when the picture comes straight from the camera by USB, where nothing else may be saving it.

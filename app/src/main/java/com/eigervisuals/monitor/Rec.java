@@ -7,8 +7,8 @@ import java.util.*;
 /** Records what the phone receives into an MP4: the picture through a surface, the sound as samples. One object is one take. */
 final class Rec {
     interface Out { void done(String error); }
-    private final MediaCodec v; private MediaCodec a; private final MediaMuxer mux; final Surface surface; final int w, h; private final Runnable close; private final long t0 = System.nanoTime();
-    private int tv = -1, ta = -1; private boolean started, ended; private volatile boolean stop; private MediaFormat fv, fa; private final List<Object[]> early = new ArrayList<>(); private long lastV = -1, lastA = -1, samples = -1, bytes; private int rate, ch; private Thread th; private volatile String err; private boolean wantA;
+    private final MediaCodec v; private volatile MediaCodec a; private final MediaMuxer mux; final Surface surface; final int w, h; private final Runnable close; private final long t0 = System.nanoTime();
+    private int tv = -1, ta = -1; private boolean started, ended; private volatile boolean stop; private MediaFormat fv, fa; private final List<Object[]> early = new ArrayList<>(); private long lastV = -1, lastA = -1, samples = -1, bytes; private int rate, ch; private Thread th; private volatile String err; private boolean wantA; volatile String note = "";
     /** close runs after the file is finished */
     Rec(MediaMuxer m, int w, int h, int fps, boolean sound, Runnable close) throws Exception {
         mux = m; this.w = w; this.h = h; this.close = close; wantA = sound;
@@ -29,7 +29,7 @@ final class Rec {
             int i = v.dequeueOutputBuffer(b, 10000); if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) synchronized (this) { fv = v.getOutputFormat(); begin(); }
             else if (i >= 0) { if (b.size > 0 && (b.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) { b.presentationTimeUs = lastV = Math.max(lastV + 1, b.presentationTimeUs); put(true, v.getOutputBuffer(i), b); } v.releaseOutputBuffer(i, false); if ((b.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break; }
             if (eos && SystemClock.uptimeMillis() > until) break;
-            synchronized (this) { if (!started && wantA && now() > 1500000000L && fv != null) { wantA = false; begin(); } }      // the sound never came, the picture goes on
+            synchronized (this) { if (!started && wantA && now() > (a != null ? 8000000000L : 4000000000L) && fv != null) { wantA = false; begin(); } }      // the sound never came, the picture goes on
         } } catch (Exception e) { err = String.valueOf(e); }
     }
     private void begin() { if (started || fv == null || (wantA && fa == null)) return; tv = mux.addTrack(fv); if (fa != null) ta = mux.addTrack(fa); mux.start(); started = true; for (Object[] x : early) write((Boolean) x[0], (ByteBuffer) x[1], (MediaCodec.BufferInfo) x[2]); early.clear(); }
@@ -43,7 +43,7 @@ final class Rec {
             if (samples < 0) samples = Math.max(0, now() / 1000 * rate / 1000000 - n / ch);
             int i = a.dequeueInputBuffer(20000); if (i >= 0) { ByteBuffer b = a.getInputBuffer(i); b.clear(); int k = Math.min(n, b.capacity() / 2); b.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().put(s, 0, k); a.queueInputBuffer(i, 0, k * 2, samples * 1000000L / rate, 0); }
             samples += n / ch; drainA(0);
-        } catch (Exception e) { synchronized (this) { wantA = false; try { begin(); } catch (Exception x) { err = String.valueOf(x); } } }
+        } catch (Exception e) { note = "sound in the movie: " + e; synchronized (this) { wantA = false; try { begin(); } catch (Exception x) { err = String.valueOf(x); } } }
     }
     private void drainA(long wait) { MediaCodec.BufferInfo b = new MediaCodec.BufferInfo(); while (true) { int i = a.dequeueOutputBuffer(b, wait); if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) synchronized (this) { fa = a.getOutputFormat(); begin(); } else if (i >= 0) { if (b.size > 0 && (b.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) { b.presentationTimeUs = lastA = Math.max(lastA + 1, b.presentationTimeUs); put(false, a.getOutputBuffer(i), b); } a.releaseOutputBuffer(i, false); } else if (i == MediaCodec.INFO_TRY_AGAIN_LATER) return; } }
 

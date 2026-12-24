@@ -4,6 +4,11 @@ import urllib.request, websocket
 P='com.eigervisuals.monitor'; bad=[]; got={}
 def adb(*a): return subprocess.run(['adb',*a],capture_output=True).stdout
 def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1)
+def until0(E,x,sec=20):
+    for _ in range(sec*4):
+        if E(x): return True
+        time.sleep(.25)
+    return False
 def ok(c,t): print('ok  ' if c else 'BAD ',t,flush=True); c or bad.append(t)
 def cube():
     s='LUT_3D_SIZE 2\n'
@@ -46,6 +51,7 @@ if True:
     E=Page().ev
     print(E('EM.info()')); ok('Error' not in E('EM.info()'),'the engine reports no error')
     print('size',E('[innerWidth,innerHeight,devicePixelRatio]'))
+    ok(until0(E,"mode==='mon'&&shoot.free===true"),'the picture opens by itself, no shoot asked'); shot('01b_straight_in')
     E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
     def slide(i,a,c,sec=1.2):      # moved inside the page, at the speed of a hand
         E(f"new Promise(r=>{{const e=document.getElementById('{i}'),t0=performance.now(),f=()=>{{const u=Math.min(1,(performance.now()-t0)/{sec*1000});e.value={a}+({c}-({a}))*u;e.dispatchEvent(new Event('input'));u<1?setTimeout(f,60):r(1)}};f()}})")
@@ -86,6 +92,28 @@ if True:
             n+=1; fr=f
         b=open('shots/take.mp4','rb').read(); print('movie',n,'frames',None if fr is None else fr.shape,len(b),'bytes, sound',b'mp4a' in b, 'seconds',v.get(cv2.CAP_PROP_POS_MSEC)/1000); ok(n>3 and fr.shape[:2]==(720,1280) and fr.std()>8,'the movie opens and has the picture'); ok(b'mp4a' in b,'and sound'); cv2.imwrite('shots/12d_from_the_movie.jpg',fr)
     except Exception as e: ok(False,'the movie opens: '+repr(e))
+    # copying and moving the takes to a folder chosen in Android's own picker, then deleting
+    import re
+    def tap(*words,sec=25):
+        for _ in range(sec):
+            adb('shell','uiautomator','dump','/sdcard/w.xml'); x=adb('shell','cat','/sdcard/w.xml').decode('utf8','ignore')
+            for w_ in words:
+                m=re.search(r'text="'+w_+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x,re.I)
+                if m: a_,b_,c_,d_=map(int,m.groups()); adb('shell','input','tap',str((a_+c_)//2),str((b_+d_)//2)); time.sleep(1.5); return w_
+            time.sleep(1)
+        print('not found',words,re.findall(r'text="([^"]+)"',x)[:40]); return None
+    ls2=lambda d: adb('shell',f'cd /sdcard/{d} && ls -l').decode()
+    adb('shell','mkdir','-p','/sdcard/Drive'); E('EM.pickDrive()'); time.sleep(4); shot('12e_picker'); 
+    p1=tap('Drive','Show roots','Android SDK built.*','sdk_g.*',sec=15)
+    if p1!='Drive': tap('Drive',sec=10)
+    p2=tap('Use this folder',sec=10); p3=tap('Allow',sec=10); time.sleep(3); shot('12f_chosen'); dn=E('EM.driveName()'); print('folder',p1,p2,p3,dn)
+    if dn!='Drive': print('NOT PROVEN the folder picker was not reached, copying is not checked here')
+    else:
+        E("window._c=[];{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='copy')_c.push(d);return o(n,d)}}"); E("wrap();media()"); time.sleep(1); shot('12g_takes'); size=lambda t:[l.split()[4] for l in t.splitlines() if l.endswith('.mp4')]; s0=size(ls2("'Movies/Eiger Monitor'"))
+        E("document.getElementById('mcopy').click()"); ok(until0(E,"_c.some(x=>x.end)"),'the copy ends'); print(E('_c.slice(-2)')); inner=adb('shell',"cd /sdcard/Drive/* && ls -l").decode(); print(inner); ok(size(inner)==s0 and len(s0)==1,'the copy is there, same size'); ok(size(ls2("'Movies/Eiger Monitor'"))==s0,'and still on the phone')
+        E("_c=[]"); E("document.getElementById('mmove').click();document.getElementById('asky').click()"); ok(until0(E,"_c.some(x=>x.end)"),'the move ends'); print(E('_c.slice(-2)')); time.sleep(1); shot('12h_moved'); ok(size(adb('shell',"cd /sdcard/Drive/* && ls -l").decode())==s0,'the moved take is on the drive, once'); ok(size(ls2("'Movies/Eiger Monitor'"))==[],'and no longer on the phone'); ok(E("allTakes()[0].k.moved===true&&allTakes()[0].k.uri.includes('Drive')"),'and the app knows where it is')
+    E("start();monitor()"); ok(until('src.rec===true'),'ready for a test take'); E('_s=null;recOn()'); time.sleep(4); E('recOff()'); until0(E,'_s!==null'); time.sleep(1); shot('12i_take'); n1=ls2("'Movies/Eiger Monitor'").count('.mp4'); E("document.getElementById('deltk').click()"); time.sleep(.5); shot('12j_ask'); E("document.getElementById('asky').click()"); time.sleep(2); n2=ls2("'Movies/Eiger Monitor'").count('.mp4'); print('movies',n1,n2); ok(n1-n2==1,'a deleted take is gone from the phone'); ok(E("mode==='mon'"),'and the monitor is back')
+    k0=E('JSON.parse(EM.shoots()).length'); E("start();document.querySelector('[data-del]').click();document.getElementById('asky').click()"); time.sleep(1); ok(E('JSON.parse(EM.shoots()).length')==k0-1,'a shoot can be deleted'); shot('12k_start')
     E("S.rec='auto';EM.settings(JSON.stringify(S))"); ok(until('src.rec===false'),'and stops recording practice when set back')
     # a second screen
     adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(12); print([l.strip()[:200] for l in adb('shell','dumpsys','display').decode().splitlines() if 'Overlay' in l][:4]); print([l.strip() for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l]); shot('12_second_screen'); ok(any('com.eigervisuals.monitor' in l and 'MainActivity' not in l and 'Splash' not in l for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l) or 'PRESENTATION' in adb('shell','dumpsys','window','windows').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)

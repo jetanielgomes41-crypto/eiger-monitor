@@ -70,3 +70,9 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 .v #where{top:50%;left:calc(100% + 12px);transform:translateY(-50%);margin:0;text-align:left;width:104px}
 #fbox{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid #fff;pointer-events:none;animation:fin .16s ease-out}#fbox.ok{border-color:#2fd05a}#fbox.bad{border-color:var(--r)}@keyframes fin{from{transform:scale(1.5);opacity:0}}
 #tksave{color:#ccc;margin:0}#tksave:empty{display:none}
+
+#packs .p{display:flex;gap:6px}#packs .p .b{flex:1}.del{width:50px;min-height:50px;flex:none;display:grid;place-items:center;border:1px solid var(--d)}.del svg{width:20px;height:20px;fill:none;stroke:#ccc;stroke-width:1.7}
+#packs{max-height:62vh;overflow-y:auto;touch-action:pan-y}.v #packs{max-height:none}#conn{display:grid;gap:4px;padding:2px 0 8px}#connp{min-height:0}
+#fmt{display:flex;border-top:1px solid #333}#fmt button{flex:1;min-height:46px;font-size:15px;color:var(--g)}#fmt .on{color:#fff;box-shadow:inset 0 -3px var(--r);font-weight:700}
+#mrows>div{display:flex;align-items:center;gap:12px;border-top:1px solid #333;padding:8px 0}#mrows img,#mrows .noimg{width:96px;height:54px;object-fit:contain;background:#111;flex:none}#mrows b{flex:1;font-weight:400;line-height:1.25}#mrows b small{display:block;font-size:14px;color:var(--g)}#mrows .b{min-height:50px}
+#newsh .in{max-width:520px}

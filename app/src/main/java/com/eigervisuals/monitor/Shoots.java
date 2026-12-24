@@ -49,7 +49,7 @@ final class Shoots {
     }
     /** What goes back to Production Studio. */
     synchronized void exportWrap(String id, byte[] pdf, OutputStream os) throws Exception {
-        JSONObject j = new JSONObject(load(id)); j.put("type", "eiger-wrap");
+        JSONObject j = new JSONObject(load(id)); j.put("type", "eiger-wrap"); JSONArray sh = j.optJSONArray("shots"); for (int i = 0; sh != null && i < sh.length(); i++) { JSONArray k = sh.getJSONObject(i).optJSONArray("takes"); for (int q = 0; k != null && q < k.length(); q++) k.getJSONObject(q).remove("uri"); }
         try (ZipOutputStream z = new ZipOutputStream(os)) {
             put(z, "wrap.json", j.toString(1).getBytes("UTF-8")); put(z, "markers.edl", Edl.markers(j).getBytes("UTF-8")); if (pdf != null) put(z, "report.pdf", pdf);
             File[] s = new File(dir(id), "stills").listFiles(); if (s != null) for (File f : s) if (f.getName().endsWith(".jpg")) try (InputStream i = new FileInputStream(f)) { put(z, "stills/" + f.getName(), all(i, 20 << 20)); }

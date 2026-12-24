@@ -73,20 +73,46 @@ const rwBad=t=>{$('rw').textContent=T(t);$('rw').className='bad';EM.buzz(200)};
 const ring=()=>$('ring2').hidden=!(src.sample&&mode==='mon'&&!client);
 $('foc').oninput=$('exp').oninput=()=>{poke();EM.sample(+$('foc').value,+$('exp').value)};
 /* ---------- shoots ---------- */
-const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
+const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett','newsh','media'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
 const setListQuiet=()=>{open=false;$('list').classList.remove('on')};
 const shotNow=()=>shoot.shots[shoot.i]||shoot.shots[0];
-const save=()=>{if(shoot)EM.save(JSON.stringify(shoot))};
+const save=()=>{if(shoot&&!(shoot.free&&!anyTake()))EM.save(JSON.stringify(shoot))};
 const iso=t=>{const d=new Date(t),p=(n,k=2)=>String(n).padStart(k,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(),3)}`};
 const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const PRE=[['Interview',25,'16:9'],['Reel',50,'9:16'],['B-roll',100,'16:9']];
-const setText=x=>`${x.fps}p  ${x.f}`;
+const setText=x=>x.fps?`${x.fps}p  ${x.f}`:x.f;
+const anyTake=()=>shoot.shots.some(x=>x.takes.length);
+const BIN='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M8 5V3h4v2M5 5.5l.8 12h8.4l.8-12M8.3 8.5v6M11.7 8.5v6"/></svg>';
+$('pres').innerHTML=PRE.map((p,i)=>`<button class="b" data-p="${i}">${esc(T(p[0]))}, ${p[1]}p${p[2]==='16:9'?'':', '+p[2]}</button>`).join('');
 const start=()=>{shoot=null;const L=JSON.parse(EM.shoots());
- $('packs').innerHTML=L.slice(0,3).map((x,i)=>`<button class="b ${i?'':'r'}" data-id="${esc(x.id)}"><span>${esc(x.project||T('Shoot'))}<small>${esc([x.finished?T('Finished'):x.started?T('Continue'):x.studio?T('From Production Studio'):'',x.done+' / '+x.total].filter(Boolean).join(', '))}</small></span></button>`).join('')||`<p class="msg">${esc(T('Shoots you send from Production Studio appear here.'))}</p>`;
- $('pres').innerHTML=PRE.map((p,i)=>`<button class="b" data-p="${i}">${esc(T(p[0]))}, ${p[1]}p${p[2]==='16:9'?'':', '+p[2]}</button>`).join('');srcText();screen('start')};
-$('packs').onclick=e=>{const b=e.target.closest('[data-id]');if(b)openShoot(b.dataset.id)};
+ $('packs').innerHTML=L.map(x=>`<div class="p"><button class="b" data-id="${esc(x.id)}"><span>${esc(x.project||T('Shoot'))}<small>${esc([x.finished?T('Finished'):x.started?T('Continue'):x.studio?T('From Production Studio'):'',x.done+' / '+x.total].filter(Boolean).join(', '))}</small></span></button><button class="del" data-del="${esc(x.id)}" aria-label="${esc(T('Delete'))}">${BIN}</button></div>`).join('')||`<p class="msg">${esc(T('Shoots you send from Production Studio appear here.'))}</p>`;
+ srcText();screen('start')};
+$('packs').onclick=e=>{const x=e.target.closest('[data-del]');if(x){delShoot(x.dataset.del);return}const b=e.target.closest('[data-id]');if(b)openShoot(b.dataset.id)};
+const delShoot=id=>{const j=JSON.parse(EM.load(id)||'{"shots":[]}'),K=j.shots.flatMap(x=>x.takes),m=K.filter(k=>k.uri&&!k.moved);ask(T('Delete "{0}"? Takes: {1}. Movies on this phone: {2}. This cannot be undone. Copies on a drive stay.',j.project||T('Shoot'),K.length,m.length),T('Delete'),()=>{EM.remove(id,'',JSON.stringify(uris(m)),true);setTimeout(()=>{if(mode==='start')start()},250)})};
+/* ---------- the takes of a shoot, and where their movies are ---------- */
+let afterPick=null,copying=0;
+const allTakes=()=>shoot.shots.flatMap(x=>x.takes.map(k=>({x,k})));
+const media=()=>{const L=allTakes(),on=L.filter(o=>o.k.uri&&!o.k.moved);
+ $('mact').hidden=!on.length;$('mcopy').disabled=$('mmove').disabled=copying>0;
+ $('mrows').innerHTML=L.map((o,i)=>{const k=o.k,w=k.moved?T('on the drive'):k.uri?T(k.copied?'on the phone and the drive':'on the phone'):T('no movie on the phone');return `<div>${k.still?`<img src="${esc(EM.stillUrl(shoot.id,k.still))}" alt="">`:'<i class="noimg"></i>'}<b>${esc(o.x.n)}, ${esc(T('Take').toLowerCase())} ${k.k}<small>${esc([mmss(k.sec),k.mb?k.mb+' MB':'',w].filter(Boolean).join(', '))}</small></b>${k.uri?`<button class="b" data-play="${i}">${esc(T('Play'))}</button>`:''}<button class="del" data-deltk="${i}" aria-label="${esc(T('Delete'))}">${BIN}</button></div>`}).join('')||`<p class="msg">${esc(T('Nothing recorded yet'))}</p>`;if(!copying)$('mmsg').textContent='';screen('media')};
+$('mback').onclick=()=>{if(anyTake())wrap();else start()};
+$('mrows').onclick=e=>{const p=e.target.closest('[data-play]'),d=e.target.closest('[data-deltk]'),L=allTakes();if(p)EM.play(L[p.dataset.play].k.uri);else if(d){const o=L[d.dataset.deltk];ask(T(o.k.moved?'Delete this take from the list? The movie on the drive stays.':'Delete this take? This cannot be undone.'),T('Delete'),()=>{dropTake(o.x,o.k);media()})}};
+/* the newest answer of the phone decides, and a take is marked only when its copy was checked */
+let copyIds={};
+const copyTakes=(K,move,quiet,into)=>{K=K.filter(k=>k.uri&&!k.moved);if(!K.length)return;const [id,name]=into||[shoot.id,shoot.project],go=()=>{copying++;K.forEach((k,i)=>copyIds[k.uri]=[id,k.start,quiet]);EM.carry(name,JSON.stringify(K.map(k=>({key:k.uri,uri:k.uri,name:k.file}))),move);if(mode==='media'){$('mcopy').disabled=$('mmove').disabled=true;$('mmsg').textContent=T('Copying...')}};
+ if(EM.driveName()||quiet)go();else{afterPick=go;EM.pickDrive()}};
+const mark=(id,at,f)=>{if(shoot&&shoot.id===id){const o=allTakes().find(o=>o.k.start===at);if(!o)return false;f(o.k);save();return true}else{const t=EM.load(id);if(!t)return false;const j=JSON.parse(t);for(const x of j.shots)for(const k of x.takes)if(k.start===at)f(k);EM.save(JSON.stringify(j));return true}};
+const copyNews=d=>{if(d.part!=null){if(mode==='media')$('mmsg').textContent=T('Copying... {0}%',d.part);return}
+ if(d.end){copying=Math.max(0,copying-1);const t=d.failed?T(d.error||'The drive is not connected. The takes stay on the phone.'):T(d.move?'Moved and checked: {0}':'Copied and checked: {0}',d.done);if(mode==='media'){media();$('mmsg').textContent=t}else if(d.failed)toast(t);else if(mode==='take')$('tksave').textContent=t;return}
+ const w=copyIds[d.key];if(d.ok&&w)mark(w[0],w[1],k=>{k.copied=true;if(d.moved){k.moved=true;k.uri=d.uri}})};
+const askDrive=move=>{const K=allTakes().map(o=>o.k).filter(k=>k.uri&&!k.moved);if(move)ask(T('Move {0} takes to the drive? Each one is removed from the phone only after its copy is checked.',K.length),T('Move'),()=>copyTakes(K,true));else copyTakes(K,false)};
+$('mcopy').onclick=()=>askDrive(false);$('mmove').onclick=()=>askDrive(true);$('msend').onclick=()=>EM.send(JSON.stringify(uris(allTakes().map(o=>o.k))));
 const openShoot=id=>{const t=EM.load(id);if(!t){toast(T('This shoot could not be opened.'));start();return}shoot=JSON.parse(t);shoot.i=Math.min(shoot.i||0,shoot.shots.length-1);const n=shoot.shots.findIndex(x=>!x.done);if(n>=0&&shotNow().done)shoot.i=n;if(shoot.multi==null)shoot.multi=$('multi').checked;EM.use(shoot.id,shoot.log||S.curve);camFps=0;check()};
+$('newb').onclick=()=>screen('newsh');$('nback').onclick=()=>start();
+/* just the picture: no plan, no questions. It becomes a shoot only when something is recorded. */
+const monitor=()=>{const d=iso(new Date);shoot={format:1,id:nid(),project:T('Shoot')+' '+d.slice(0,10)+' '+d.slice(11,16).replace(':','.'),studio:false,free:true,log:S.curve,multi:false,open:true,i:0,shots:[{id:nid(),n:T('Shot')+' 1',fps:0,f:S.f||'16:9',takes:[],done:false}]};EM.use(shoot.id,shoot.log);camFps=0;enter(T(TOOLS[2]))};
+$('go').onclick=monitor;
 $('pres').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PRE[b.dataset.p],d=new Date();
  shoot={format:1,id:nid(),project:T(p[0])+' '+iso(d).slice(0,10),studio:false,log:S.curve,multi:$('multi').checked,open:true,preset:p,i:0,shots:[{id:nid(),n:T('Shot')+' 1',fps:p[1],f:p[2],takes:[],done:false}]};save();EM.use(shoot.id,shoot.log);camFps=0;check()};
 $('qr').onclick=()=>EM.scan();
@@ -103,14 +129,14 @@ const check=()=>{const x=shotNow(),li=[];let ok=true;
 $('chkok').onclick=()=>{if(!src.on){EM.practice(true);return}camFps=shotNow().fps;enter(T('Ready'))};$('chkno').onclick=()=>start();
 const bar=()=>{const x=shotNow(),k=shoot.shots.length;$('shot').textContent=(shoot.open?'':`${shoot.i+1} / ${k}   `)+x.n;$('set').textContent=setText(x)};
 const enter=m=>{shoot.started=true;screen('mon');cur=2;show(2);ticks();bar();say(m);need();layout();poke();save()};
-const need=()=>{const x=shotNow(),b=$('need'),real=src.on&&!src.sample;const at=cam.on&&cam.fps?cam.fps:camFps;b.hidden=!(real&&at&&at!==x.fps);b.textContent=T('Set the camera to {0}p',x.fps)};
+const need=()=>{const x=shotNow(),b=$('need'),real=src.on&&!src.sample;const at=cam.on&&cam.fps?cam.fps:camFps;b.hidden=!(real&&x.fps&&at&&at!==x.fps);b.textContent=T('Set the camera to {0}p',x.fps)};
 $('need').onclick=()=>{camFps=shotNow().fps;need()};$('idle').onclick=poke;$('snd').onclick=()=>$('snd').hidden=true;
 $('vert').onclick=()=>{seenVert=turn+'/'+pillar+'/'+shoot.i;facing()};$('turn').onclick=()=>{turn={0:1,1:3,2:0,3:0}[turn];layout();poke()};
 /* ---------- recording ---------- */
 const recOn=fromCam=>{if(rolling||(mode!=='mon'&&!(mode==='take'&&fromCam)))return;if(mode==='take')screen('mon');if(client)setClient(false);if(open)setList(false);if(wr){cancelAnimationFrame(wr);wr=0}s=null;place();rolling=true;soundBad='';saveBad='';cur=2;goal.fc=goal.pk=W.fc=W.pk=0;show(2);ticks();clearTimeout(idleT);$('idle').hidden=true;$('snd').hidden=true;$('hud').hidden=true;$('roll').hidden=false;$('rec').classList.add('on');rs=Date.now();$('tc').textContent='0:00';rt=setInterval(()=>$('tc').textContent=mmss((Date.now()-rs)/1000),250);EM.buzz(30);const x=shotNow();EM.rec(true,!!fromCam,`${shoot.project||T('Shoot')} - ${x.n} - ${T('Take').toLowerCase()} ${x.takes.length+1}`);stillAt=x.id+'_'+(x.takes.length+1)+'.jpg';stillT=setTimeout(()=>{stillT=0;EM.still(shoot.id,stillAt)},1000)};let stillT=0,stillAt='';
 const recOff=fromCam=>{if(!rolling)return;rolling=false;clearInterval(rt);if(stillT){clearTimeout(stillT);stillT=0;EM.still(shoot.id,stillAt)}const en=Date.now(),x=shotNow();$('rec').classList.remove('on');$('roll').hidden=true;EM.buzz(30);EM.rec(false,!!fromCam,'');
- x.takes.push({k:x.takes.length+1,start:iso(rs),end:iso(en),sec:Math.round((en-rs)/100)/10,good:false,flag:soundBad,still:stillAt});saving=x.takes[x.takes.length-1];$('tksave').textContent=saveBad?'':src.rec?T('Saving...'):'';save();$('tkname').textContent=T('{0}, take {1}, {2}',x.n,x.takes.length,mmss((en-rs)/1000));$('tkflag').textContent=[saveBad,soundBad].filter(Boolean).map(t=>T(t)).join(' ');screen('take')};
-let saving=null,saveBad='';
+ x.takes.push({k:x.takes.length+1,start:iso(rs),end:iso(en),sec:Math.round((en-rs)/100)/10,good:false,flag:soundBad,still:stillAt});saving=x.takes[x.takes.length-1];savingIn=[shoot.id,shoot.project];$('tksave').textContent=saveBad?'':src.rec?T('Saving...'):'';save();$('tkname').textContent=T('{0}, take {1}, {2}',x.n,x.takes.length,mmss((en-rs)/1000));$('tkflag').textContent=[saveBad,soundBad].filter(Boolean).map(t=>T(t)).join(' ');screen('take')};
+let saving=null,savingIn=['',''],saveBad='';
 const toggle=()=>rolling?recOff():recOn();
 let ht=0,hf=0;const hr=$('rec'),hring=v=>$('ring').style.strokeDasharray=v+' 100';
 const hstop=()=>{clearTimeout(ht);cancelAnimationFrame(hf);ht=hf=0;hring(0)};
@@ -118,54 +144,61 @@ hr.onpointerdown=e=>{e.preventDefault();try{hr.setPointerCapture(e.pointerId)}ca
 hr.onpointerup=hr.onpointercancel=()=>{if(ht){hstop();if(!rolling)say(T('Hold to record'))}};
 hr.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')toggle()};
 $('again').onclick=()=>{enter(T('Take {0}',shotNow().takes.length+1))};
+/* a take made by mistake, or a test */
+const uris=L=>L.map(k=>k.uri).filter(Boolean);
+const dropTake=(x,k)=>{x.takes=x.takes.filter(q=>q!==k);k.gone=true;if(!x.takes.some(q=>q.good))x.done=false;EM.remove(shoot.id,k.still||'',JSON.stringify(k.moved?[]:uris([k])),false);if(shoot.free&&!anyTake())EM.remove(shoot.id,'','[]',true);else save()};
+$('deltk').onclick=()=>{const x=shotNow(),k=x.takes[x.takes.length-1];ask(T('Delete this take? This cannot be undone.'),T('Delete'),()=>{dropTake(x,k);enter(T('Take deleted'))})};
 $('good').onclick=()=>{const x=shotNow(),k=x.takes[x.takes.length-1];if(k)k.good=true;x.done=true;
  if(shoot.open){const p=shoot.preset,n=shoot.shots.length+1;shoot.shots.push({id:nid(),n:T('Shot')+' '+n,fps:x.fps,f:x.f,takes:[],done:false});shoot.i=n-1;save();enter(shotNow().n);return}
  let n=shoot.shots.findIndex((y,i)=>i>shoot.i&&!y.done);if(n<0)n=shoot.shots.findIndex(y=>!y.done);if(n<0){save();wrap();return}pick(n)};
 const pick=n=>{const was=shotNow().fps;shoot.i=n;const x=shotNow();if(!camFps)camFps=was;save();enter(x.n)};
 /* ---------- shotlist ---------- */
 const real=()=>shoot.shots.filter(x=>!(shoot.open&&!x.takes.length));
-const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
+const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('finish').textContent=T(shoot.free&&!anyTake()?'Start screen':'Finish shoot');$('fmt').hidden=!shoot.open;$('fmt').innerHTML=Object.keys(RATIO).map(k=>`<button data-f="${k}" class="${k===shotNow().f?'on':''}">${k}</button>`).join('');$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
  $('rows').innerHTML=shoot.shots.map((x,i)=>`<button data-i="${i}" class="${i===shoot.i?'cur ':''}${x.done?'done':''}"><i></i><b>${esc(x.n)}${x.notes?`<em>${esc(x.notes)}</em>`:''}</b><small>${esc(setText(x))}${x.takes.length?'<br>'+esc(T('takes: {0}',x.takes.length)):''}</small></button>`).join('')};
 $('rows').onclick=e=>{const b=e.target.closest('button');if(b){setList(false);pick(+b.dataset.i)}};
 $('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();if(!v)return;const x=shotNow(),lastOpen=shoot.open&&shoot.shots[shoot.shots.length-1];if(lastOpen&&!lastOpen.takes.length&&/ \d+$/.test(lastOpen.n))lastOpen.n=v;else shoot.shots.push({id:nid(),n:v,fps:x.fps,f:x.f,takes:[],done:false,added:true});$('addn').value='';save();rows();bar();$('rows').scrollTop=1e6};
+$('fmt').onclick=e=>{const b=e.target.closest('button');if(!b)return;shotNow().f=S.f=b.dataset.f;EM.settings(JSON.stringify(S));save();bar();layout();rows()};
 $('close').onclick=()=>setList(false);$('bar').onclick=()=>{poke();setList(true)};
 /* ---------- wrap ---------- */
 const wrap=()=>{shoot.finished=true;save();const L=real(),d=L.filter(x=>x.done).length,m=L.filter(x=>!x.done),t=L.reduce((a,x)=>a+x.takes.length,0);
  $('wtitle').textContent=!t?T('Nothing recorded yet'):m.length===1?T('1 shot missing'):m.length?T('{0} shots missing',m.length):T('You have every shot');
  $('wtext').textContent=m.length&&t?m.map(x=>x.n).join(', '):T('Good shots: {0}. Takes: {1}.',d,t);if(L.some(x=>x.takes.some(k=>k.file)))$('wtext').textContent+=' '+T('The takes on this phone are in the gallery, album Eiger Monitor.');
  $('stills').innerHTML=L.flatMap(x=>x.takes.filter((k,i,a)=>k.still&&(k.good||!a.some(q=>q.good)&&i===a.length-1)).map(k=>`<figure><img src="${esc(EM.stillUrl(shoot.id,k.still))}" alt=""><figcaption>${esc(x.n)}</figcaption></figure>`)).join('');
- $('send').textContent=shoot.studio?T('Send to Production Studio'):T('Share the report');$('share').textContent=T('Other ways');$('share').hidden=!shoot.studio;$('send').disabled=$('share').disabled=!t;$('wmsg').textContent='';screen('wrap')};
-$('finish').onclick=()=>{setList(false);wrap()};
+ $('send').textContent=shoot.studio?T('Send to Production Studio'):T('Share the report');$('share').textContent=T('Other ways');$('share').hidden=!shoot.studio;$('send').disabled=$('share').disabled=!t;$('wmsg').textContent='';$('tkb').hidden=!t;screen('wrap')};
+$('finish').onclick=()=>{setList(false);if(shoot.free&&!anyTake())start();else wrap()};
 $('send').onclick=()=>{if(shoot.studio){$('wmsg').textContent=T('In Production Studio, open the project and press Receive from phone. Then scan the code.');EM.sendBack(shoot.id)}else EM.share(shoot.id,'report')};
 $('share').onclick=()=>EM.share(shoot.id,'studio');
-$('back').onclick=()=>{shoot.finished=false;enter(shotNow().n)};$('new').onclick=()=>start();
+$('back').onclick=()=>{shoot.finished=false;enter(shotNow().n)};$('new').onclick=()=>start();$('tkb').onclick=()=>media();
 /* ---------- settings ---------- */
 const settings=()=>{const o=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`,sel=(k,L)=>`<select data-k="${k}">${L.map(x=>o(x[0],x[1])).join('')}</select>`,tg=k=>`<label class="tg"><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}></label>`,f=(l,h,c)=>`<div class="f"><div>${esc(T(l))}${h?`<small>${esc(T(h))}</small>`:''}</div><div>${c}</div></div>`;
  const luts=JSON.parse(EM.luts());
  $('sform').innerHTML=f('Your camera records in','',sel('curve',CURVES.map(c=>[c[0],T(c[1])])))+f('Look','A .cube file made for your log. Without one, the app makes a normal picture.',`<div class="row">${sel('lut',[['',T('Normal picture')]].concat(luts.map(x=>[x,x.replace(/\.cube$/i,'')])))}<button class="b" id="lutadd">${esc(T('Add a .cube file'))}</button></div>`)
- +f('Tools appear by themselves','Peaking when you focus or zoom, false color when you change the exposure.',tg('auto'))+f('How long they stay','',sel('stay',[['short',T('Short')],['normal',T('Normal')],['long',T('Long')]]))+f('Record on the phone','Automatic records when the picture comes straight from the camera by USB. Without a card in the camera this is the only copy.',sel('rec',[['auto',T('Automatic')],['on',T('Always')],['off',T('Never')]]))+f('Turn the screen with the phone','The app also notices when the camera is put on its side.',sel('turn',[['auto',T('Automatic')],['wide',T('Always horizontal')],['tall',T('Always vertical')]]))+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))
+ +f('Tools appear by themselves','Peaking when you focus or zoom, false color when you change the exposure.',tg('auto'))+f('How long they stay','',sel('stay',[['short',T('Short')],['normal',T('Normal')],['long',T('Long')]]))+f('Record on the phone','Automatic records when the picture comes straight from the camera by USB. Without a card in the camera this is the only copy.',sel('rec',[['auto',T('Automatic')],['on',T('Always')],['off',T('Never')]]))+f('After each take','The take is always saved on the phone first. A move removes it from the phone only when the copy on the drive is identical.',`<div class="row">${sel('after',[['none',T('Keep on the phone')],['copy',T('Also copy to a drive')],['move',T('Move to a drive')]])}<button class="b" id="drv">${esc(EM.driveName()?T('Drive: {0}',EM.driveName()):T('Choose a drive or folder'))}</button></div>`)+f('Turn the screen with the phone','The app also notices when the camera is put on its side.',sel('turn',[['auto',T('Automatic')],['wide',T('Always horizontal')],['tall',T('Always vertical')]]))+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))
  +f('Fujifilm camera by USB','With the camera on USB TETHER SHOOTING AUTO: live picture, tap to focus and, where the camera allows it, record. Fujifilm says that controlling a camera from other software can end its warranty.',tg('control'))
  +f('Name in the client view','',`<input type="text" data-k="name" maxlength="40" value="${esc(S.name)}">`)+f('HDMI range','Change this only if the picture looks washed out or too hard.',sel('range',[['auto',T('Automatic')],['limited',T('Limited')],['full',T('Full')]]))
- +f('Technical information','Send this if something does not work.',`<div class="row"><button class="b" id="cpy">${esc(T('Copy'))}</button></div>`)+`<pre id="info">${esc(EM.info())}</pre>`;
+ +f('Practice picture','A picture inside the app, to try everything without a camera.',`<button class="b" id="practice">${esc(T(src.sample?'Stop practising':'Use the practice picture'))}</button>`)+f('Technical information','Send this if something does not work.',`<div class="row"><button class="b" id="cpy">${esc(T('Copy'))}</button></div>`)+`<pre id="info">${esc(EM.info())}</pre>`;
  for(const e of document.querySelectorAll('#sform [data-k]')){if(e.tagName==='SELECT')e.value=S[e.dataset.k]||'';e.onchange=()=>{S[e.dataset.k]=e.type==='checkbox'?e.checked:e.value;EM.settings(JSON.stringify(S))}}
- $('lutadd').onclick=()=>EM.pickLut();$('cpy').onclick=()=>{EM.copy(EM.info());toast(T('Copied'))};screen('sett')};
+ $('lutadd').onclick=()=>EM.pickLut();$('drv').onclick=()=>EM.pickDrive();$('practice').disabled=src.on&&!src.sample;$('practice').onclick=()=>{const w=src.sample;start();EM.practice(!w)};$('cpy').onclick=()=>{EM.copy(EM.info());toast(T('Copied'))};screen('sett')};
 $('gear').onclick=settings;$('sback').onclick=()=>start();
 /* ---------- messages ---------- */
 let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)};
 const ask=(t,yes,fn)=>{$('askt').textContent=t;$('asky').textContent=yes;$('askn').textContent=T('Cancel');$('ask').hidden=false;$('asky').onclick=()=>{$('ask').hidden=true;fn()};$('askn').onclick=()=>$('ask').hidden=true};
-const srcText=()=>{$('src').textContent=src.sample?T('Practice picture'):src.on?T('Picture from the camera')+(cam.on?', '+cam.model:''):T('No capture adapter connected');$('practice').textContent=src.sample?T('Stop practising'):T('Use the practice picture');$('practice').hidden=src.on&&!src.sample};
-$('practice').onclick=()=>EM.practice(!src.sample);
+const srcText=()=>{$('src').textContent=src.sample?T('Practice picture'):src.on?T('Picture from the camera')+(cam.on?', '+cam.model:''):T('No camera connected');$('go').hidden=!src.on;$('conn').hidden=src.on;$('connt').textContent=T('Connect the camera');$('connp').textContent=T('The picture opens by itself. Use an HDMI capture adapter, or a USB cable with the camera set to USB WEBCAM or USB TETHER SHOOTING AUTO.')};
 /* ---------- what the phone tells us ---------- */
 window.EMev=(n,d)=>{switch(n){
- case 'source':{const was=src.on;if(was!==d.on)noTap=false;src=d;srcText();ring();place();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();toast(T('The picture is gone. Check the cable.'))}}break}
+ case 'source':{const was=src.on;if(was!==d.on)noTap=false;src=d;srcText();ring();place();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='start'&&!was&&d.on&&$('ask').hidden){monitor();break}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();if(shoot.free&&!anyTake()&&!rolling)start();toast(T('The picture is gone. Check the cable.'))}}break}
  case 'auto':poke();d.k==='exposure'?pop('fc',T('Exposure')):pop('pk',T(d.k==='zoom'?'Zoom':'Focusing'));break;
  case 'turn':if(S.turned!==false){const w=turn%2;turn=(turn+d.q)%4;seenVert='';layout();if(mode==='mon'&&!rolling&&w!==turn%2){poke();say(T(turn%2?'The camera is on its side':'The camera is upright'))}}break;
  case 'shape':pillar=d.v;seenVert='';layout();break;
  case 'saving':break;
- case 'saved':if(d.ok){if(saving){saving.file=d.name;save()}$('tksave').textContent=T('Saved on the phone, {0} MB',d.mb)}else{$('tksave').textContent='';if(rolling){saveBad=d.error;rwBad(d.error)}else $('tkflag').textContent=T(d.error)}break;
+ case 'saved':if(d.ok){const k=saving;if(k&&(k.gone||!mark(savingIn[0],k.start,q=>{q.file=d.name;q.uri=d.uri;q.mb=d.mb}))){EM.remove('x','',JSON.stringify([d.uri]),false);break}if(k&&S.after!=='none')copyTakes([{uri:d.uri,file:d.name,start:k.start}],S.after==='move',true,savingIn);$('tksave').textContent=T('Saved on the phone, {0} MB',d.mb)}else{$('tksave').textContent='';if(rolling){saveBad=d.error;rwBad(d.error)}else $('tkflag').textContent=T(d.error)}break;
  case 'movie':if(d.on&&!d.ok&&rolling)rwBad('The camera did not start. Press record on the camera.');break;
  case 'focus':$('fbox').className=d.r===1?'ok':d.r===0?'bad':'';clearTimeout(fT);fT=setTimeout(()=>$('fbox').hidden=true,d.r===2?900:1500);if(mode==='mon')pop('pk',T('Focusing'));break;
- case 'hint':toast(T('This Fujifilm camera is in tether mode. Turn on "Fujifilm camera by USB" in Settings.'));break;
+ case 'hint':ask(T('A Fujifilm camera is connected in tether mode. Use its live picture and control it from here? Fujifilm says that controlling a camera from other software can end its warranty.'),T('Use it'),()=>{S.control=true;EM.settings(JSON.stringify(S))});break;
+ case 'copy':copyNews(d);break;
+ case 'removed':break;
+ case 'drive':if(d.error)toast(T(d.error));else{toast(T('Drive: {0}',d.name||'?'));if(mode==='sett')settings();else if(mode==='media'){media();if(afterPick){const f=afterPick;afterPick=null;if(d.name)f()}}}break;
  case 'insets':I=d;layout();break;
  case 'camera':{const was=cam;cam=d;srcText();place();if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
  case 'rec':if(mode==='mon')toggle();break;
@@ -174,12 +207,12 @@ window.EMev=(n,d)=>{switch(n){
  case 'sent':$('wmsg').textContent=T(d.ok?'Sent. It is in the project now.':d.error);break;
  case 'lut':if(d.error)toast(T(d.error));else{S.lut=d.name;EM.settings(JSON.stringify(S));if(mode==='sett')settings()}break;
  case 'back':back();break}};
-const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
+const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='media'){$('mback').onclick();return}if(mode==='mon'&&shoot.free&&!anyTake()){start();return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(mode==='mon'){const f={ArrowLeft:()=>client||rolling||go(cur-1),ArrowRight:()=>client||rolling||go(cur+1),ArrowUp:()=>client?setClient(false):rolling||setList(true),ArrowDown:()=>open?setList(false):rolling||setClient(true)}[e.key];if(f){e.preventDefault();poke();f()}}});
 /* fixed words */
-for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'Start without one',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
+for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'New shoot',newb:'New shoot',nback:'Back',go:'Open the monitor',deltk:'Delete this take',tkb:'Takes',mt:'Takes',mback:'Back',mcopy:'Copy to a drive',mmove:'Move to a drive',msend:'Share',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
 $('addn').placeholder=T('Add a shot');$('rec').setAttribute('aria-label',T('Record'));
 $('key').innerHTML=[['#e61414','Clipped'],['#f5cd28','+3 stops'],['#ee8ca0','+1'],['#28a546','Mid grey'],['#1e82be','\u22123'],['#1c3eaa','\u22125']].map(k=>`<li><i style="background:${k[0]}"></i>${esc(T(k[1]))}</li>`).join('');
 const waveLines=()=>{const g={flog2c:.391,flog2:.391,flog:.4595,slog3:.4105,clog3:.3434,vlog:.4233,nlog:.3637,rec709:.4895}[S.curve]||.39;$('wgrey').style.bottom=g*52+'%';$('wclip').style.bottom=(EM.clip?EM.clip():.9)*52+'%'};
 setInterval(()=>{if(cur===0||W.b===0)waveLines()},500);waveLines();
-addEventListener('resize',layout);layout();zoomAt(rect.x+rect.w*.5,rect.y+rect.h*.5);show(2);ticks();start();if(ST.open)openShoot(ST.open);EM.words(JSON.stringify(Object.fromEntries(['Good shots','Takes','Take','Good','Done','Missing','The sound clipped.','No sound from the camera.'].map(k=>[k,T(k)]))));EM.ready();
+addEventListener('resize',layout);layout();zoomAt(rect.x+rect.w*.5,rect.y+rect.h*.5);show(2);ticks();start();if(ST.open)openShoot(ST.open);else if(src.on)monitor();EM.words(JSON.stringify(Object.fromEntries(['Good shots','Takes','Take','Good','Done','Missing','The sound clipped.','No sound from the camera.'].map(k=>[k,T(k)]))));EM.ready();
