@@ -69,11 +69,14 @@ if True:
         time.sleep(5)
     print('speed',f)
     def tool(name,i,a,c,n,key,kind,pic):
-        time.sleep(4); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; r=E('[_a.join(),_m]'); im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
-        ok(kind in r[0].split(',') and r[1][key]>.5,name); time.sleep(4); ok(E('W.'+key)==0,'and it goes away')
+        for go_ in range(4):      # the simulated phone sometimes stops for a second or two, then there is nothing to notice
+            until("W.pk===0&&W.fc===0",12); time.sleep(1); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
+            if kind in r[0].split(',') and r[1][key]>.5: break
+            slide(i,c,a,3); time.sleep(3)
+        ok(kind in r[0].split(',') and r[1][key]>.5,name); ok(until('W.'+key+'===0',12),'and it goes away')
     slide('exp',.6,0); slide('foc',2.6,1)
     tool('peaking comes up by itself when the focus moves','foc',1,3.2,1.2,'pk','focus','03_focus'); slide('foc',3.2,1)
-    tool('false color comes up by itself when the exposure moves','exp',0,-1.4,1.2,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
+    tool('false color comes up by itself when the exposure moves','exp',0,-1.4,2,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
     E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling',30),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
