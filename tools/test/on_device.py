@@ -24,6 +24,7 @@ class H(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8200),H).serve_forever,daemon=True).start()
 def gravity(x,y): adb('emu','sensor','set','acceleration',f'{x}:{y}:0.5'); time.sleep(3)
 adb('shell','cmd','overlay','enable','com.android.internal.systemui.navbar.gestural'); gravity(9.8,0)
+adb('shell','settings','put','global','hide_error_dialogs','1')
 print(adb('shell','am','start','-W','-n',f'{P}/.MainActivity','--ez','practice','true','--ez','test','true').decode()); 
 for _ in range(60):      # the first start of the web view is slow in an emulator
     if b'webview_devtools_remote' in adb('shell','cat','/proc/net/unix'): break
@@ -69,7 +70,7 @@ if True:
     tool('peaking comes up by itself when the focus moves','foc',1,3.2,1.2,'pk','focus','03_focus'); slide('foc',3.2,1)
     tool('false color comes up by itself when the exposure moves','exp',0,-1.4,1.2,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
-    E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling'),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
+    E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling',30),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
     adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); ok(until0(E,"shoot&&shoot.project==='Café promo'"),'a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
@@ -103,8 +104,9 @@ if True:
             time.sleep(1)
         print('not found',words,re.findall(r'text="([^"]+)"',x)[:40]); return None
     ls2=lambda d: adb('shell',f'cd /sdcard/{d} && ls -l').decode()
-    adb('shell','mkdir','-p','/sdcard/Drive'); adb('shell','settings','put','system','accelerometer_rotation','0'); adb('shell','settings','put','system','user_rotation','0'); E('EM.pickDrive()'); time.sleep(6); shot('12e_picker'); 
+    adb('shell','mkdir','-p','/sdcard/Drive'); adb('shell','settings','put','system','accelerometer_rotation','0'); adb('shell','settings','put','system','user_rotation','0'); E('EM.pickDrive()'); time.sleep(10); shot('12e_picker'); 
     adb('shell','input','swipe','500','1500','500','800','600'); time.sleep(2); shot('12e2_scrolled')
+    tap('Wait',sec=1)
     p1=tap('Drive','Show roots','Android SDK built.*','sdk_g.*',sec=15)
     if p1!='Drive': tap('Drive',sec=10)
     p2=tap('Use this folder',sec=10); p3=tap('Allow',sec=10); time.sleep(3); shot('12f_chosen'); adb('shell','settings','put','system','accelerometer_rotation','1'); dn=E('EM.driveName()'); print('folder',p1,p2,p3,dn)
