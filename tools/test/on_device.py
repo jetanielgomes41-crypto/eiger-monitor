@@ -89,11 +89,11 @@ if True:
         adb('shell','input','swipe',str(w//2),str(h-4),str(w//2),str(h//4),'350')
         for _ in range(25):
             time.sleep(1); t=top()
-            if t and pkg not in t[0]: return True
+            if t and 'launcher' in t[0].lower(): time.sleep(6); print(top()); return 'launcher' in str(top()).lower()
         return False
     r=swiped(P); shot('19_after_one_swipe')
     if not r:
-        adb('shell','am','start','-n','com.android.settings/.Settings'); time.sleep(8); c=swiped('com.android.settings'); print('the same swipe closes the Settings app of Android:',c); r=not c      # if Android's own app does not close either, it is the emulator
+        adb('shell','am','start','-n','com.android.settings/.Settings'); time.sleep(12); shot('19b_settings'); c=swiped('com.android.settings'); print('the same swipe closes the Settings app of Android:',c); r=not c      # if Android's own app does not close either, it is the emulator
     ok(r,'one swipe up closes the app from vertical')
     adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(3); E('start()'); time.sleep(1); shot('20_start_vertical')
 print(len(bad),'problems',bad); sys.exit(1 if bad else 0)
