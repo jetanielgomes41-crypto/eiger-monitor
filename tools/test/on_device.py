@@ -17,6 +17,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s): s.send_response(200 if s.path=='/p/tok' else 404); s.end_headers(); s.path=='/p/tok' and s.wfile.write(pack.getvalue())
     def do_POST(s): got['zip']=s.rfile.read(int(s.headers['Content-Length'])); s.send_response(200); s.end_headers(); s.wfile.write(b'{}')
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8200),H).serve_forever,daemon=True).start()
+def gravity(x,y): adb('emu','sensor','set','acceleration',f'{x}:{y}:0.5'); time.sleep(3)
+adb('shell','cmd','overlay','enable','com.android.internal.systemui.navbar.gestural'); gravity(9.8,0)
 print(adb('shell','am','start','-W','-n',f'{P}/.MainActivity','--ez','practice','true','--ez','test','true').decode()); 
 for _ in range(60):      # the first start of the web view is slow in an emulator
     if b'webview_devtools_remote' in adb('shell','cat','/proc/net/unix'): break
@@ -53,7 +55,6 @@ if True:
             if E(x): return True
             time.sleep(.2)
         return False
-        for k in range(n+1): E(f"(()=>{{const e=document.getElementById('{i}');e.value={a+(c-a)*k/n};e.dispatchEvent(new Event('input'))}})()"); time.sleep(.07)
     E("window._a=[];window._m={pk:0,fc:0};{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_a.push(d.k);return o(n,d)};setInterval(()=>{for(const k in _m)_m[k]=Math.max(_m[k],W[k])},40)}")
     def tool(name,i,a,c,n,key,kind,pic):
         time.sleep(4); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; r=E('[_a.join(),_m]'); im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
@@ -66,7 +67,7 @@ if True:
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
     adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); time.sleep(3); ok(E('shoot&&shoot.project')=='Café promo','a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
-    time.sleep(1); shot('09_wrap'); ok(E('mode')=='wrap','the shoot ends by itself after the last shot'); ok(E("[...document.querySelectorAll('#stills img')].map(i=>i.naturalWidth)")==[960,960],'stills are saved')
+    time.sleep(1); shot('09_wrap'); ok(E('mode')=='wrap','the shoot ends by itself after the last shot'); ok(E("[...document.querySelectorAll('#stills img')].map(i=>i.naturalWidth)")==[960,540],'stills are saved, the reel one vertical')
     E("EM.sendBack('emu1')"); time.sleep(3); shot('10_scanner')
     if E('mode')!='wrap' or b'codescanner' in adb('shell','dumpsys','activity','top'): adb('shell','input','keyevent','4'); time.sleep(1)
     print('mode',E('mode')); adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/r/tok'); time.sleep(5); shot('11_sent'); ok('zip' in got,'the results go back')
@@ -76,4 +77,13 @@ if True:
     # a second screen
     adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(12); print([l.strip()[:200] for l in adb('shell','dumpsys','display').decode().splitlines() if 'Overlay' in l][:4]); print([l.strip() for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l]); shot('12_second_screen'); ok(any('com.eigervisuals.monitor' in l and 'MainActivity' not in l and 'Splash' not in l for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l) or 'PRESENTATION' in adb('shell','dumpsys','window','windows').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
     adb('shell','input','keyevent','3'); time.sleep(1.5); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(2.5); im=shot('13_back_again'); ok(bool(adb('shell','pidof',P).decode().strip()==pid),'it survives leaving and coming back')
+if True:
+    E('start()'); E("document.querySelector('[data-p=\"1\"]').click()"); time.sleep(1); ok(E("!document.getElementById('vert').hidden"),'a vertical shot asks to turn the phone'); shot('14_reel_horizontal')
+    gravity(0,9.8); ok(until('innerHeight>innerWidth'),'the screen turns with the phone'); time.sleep(3); im=shot('15_reel_vertical'); h,w=im.shape[:2]; ok(h>w and im[h//4:3*h//4,20:w-20].std()>8,'the picture fills the vertical phone'); print('insets',E('I'),E('[rect,innerWidth,innerHeight]'))
+    E('EM.sampleTurn(1)'); ok(until('turn!==0',25),'a camera on its side is noticed'); print('turn',E('turn'),E('EM.info()').split(chr(10))[3]); time.sleep(2); shot('16_camera_on_its_side')
+    E('EM.sampleTurn(0)'); ok(until('turn===0',25),'and upright again'); time.sleep(1)
+    E('recOn()'); time.sleep(2); gravity(9.8,0); time.sleep(3); ok(E('innerHeight>innerWidth'),'the screen stays as it is during a take'); shot('17_rolling_vertical'); E('recOff()'); ok(until('innerWidth>innerHeight'),'and turns after it'); gravity(0,9.8); until('innerHeight>innerWidth'); time.sleep(2); shot('18_take_vertical')
+    top=lambda:[l for l in adb('shell','dumpsys','activity','activities').decode().splitlines() if 'topResumedActivity' in l or 'ResumedActivity:' in l][:1]
+    E("document.getElementById('good').click()"); time.sleep(2); adb('shell','input','swipe',str(w//2),str(h-6),str(w//2),str(h//3),'150'); time.sleep(5); t=top(); print(t); shot('19_after_one_swipe'); ok(bool(t) and P not in t[0],'one swipe up closes the app from vertical')
+    adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(3); E('start()'); time.sleep(1); shot('20_start_vertical')
 print(len(bad),'problems',bad); sys.exit(1 if bad else 0)

@@ -1,5 +1,5 @@
 """Uses the app's page like a person would, in a browser, at real phone sizes and in four languages. Fails on script errors, missing words, or text and buttons that do not fit."""
-import sys, os, threading, http.server, re
+import sys, urllib.parse, os, threading, http.server, re
 sys.path.insert(0,os.path.dirname(__file__)); import serve
 from playwright.sync_api import sync_playwright as P
 OUT=sys.argv[1] if len(sys.argv)>1 else '/tmp/ui'; os.makedirs(OUT,exist_ok=True)
@@ -30,7 +30,8 @@ def run(p,w,h,lang,full):
     def setv(i,v): g.evaluate(f"(()=>{{const e=document.getElementById('{i}');e.value={v};e.dispatchEvent(new Event('input'))}})()")
     def eq(a,b,k):
         if a!=b: err.append((tag,k,a,b))
-    g.goto(B+f'?lang={lang}'); g.wait_for_timeout(900 if full else 500); chk('start')
+    ins='&ins='+urllib.parse.quote('{"t":30,"b":20}' if h>w else '{}')
+    g.goto(B+f'?lang={lang}'+ins); g.wait_for_timeout(900 if full else 500); chk('start')
     g.click('#gear'); chk('settings'); g.click('#sback')
     g.click('#packs .b'); g.wait_for_timeout(200); chk('monitor')
     setv('foc',1); g.wait_for_timeout(700); eq(g.evaluate('EMT.V()[5]')==1,True,'peaking came up'); chk('focus'); g.wait_for_timeout(1900); eq(g.evaluate('EMT.V()[5]'),0,'peaking left')
@@ -55,11 +56,17 @@ def run(p,w,h,lang,full):
         if k==2: chk('reel'); sw(0,-h*.3); chk('list'); g.fill('#addn','Sign outside'); g.press('#addn','Enter'); eq(g.locator('#rows button').count(),6,'shot added'); g.click('#close')
     rec(); g.click('#rec'); g.click('#good'); chk('wrap'); g.click('#send'); chk('sendback'); st=g.evaluate("EMT.st().demo"); eq([len(x['takes']) for x in st['shots']],[2,1,1,1,1,1],'takes saved'); eq(st['finished'],True,'finished'); eq(all(k['still'] for x in st['shots'] for k in x['takes']),True,'stills')
     g.click('#new'); chk('start2'); g.click('[data-p="1"]'); g.wait_for_timeout(150); rec(); g.click('#rec'); g.click('#good'); eq(g.inner_text('#shot')[-1],'2','second open shot'); g.evaluate("EMev('back',{})"); chk('leave'); g.click('#asky')
+    # the camera on its side, and the phone turned
+    g.click('[data-p="1"]'); G=lambda:g.evaluate('EMT.G()'); g.wait_for_timeout(200); eq(g.is_visible('#vert'),w>h,'says turn the phone'); eq(G()[5],0,'not turned'); chk('vertical')
+    g.evaluate("EMev('turn',{q:1})"); chk('turned'); eq(G()[5],1,'turned'); eq(round(G()[2]*w/(G()[3]*h),2),.56,'an upright vertical picture'); eq(G()[6:8],[1,1],'nothing cut')
+    if w>h: g.click('#vert'); eq(g.is_visible('#vert'),False,'message closed')
+    g.click('#turn'); eq(G()[5],3,'turned by hand'); g.set_viewport_size({'width':h,'height':w}); chk('phone_turned'); eq(G()[4],w>h,'the picture follows the phone'); g.set_viewport_size({'width':w,'height':h})
+    g.evaluate("EMev('turn',{q:1})"); eq(G()[5],0,'upright again'); g.evaluate("EMev('shape',{v:true})"); chk('vertical_hdmi'); eq(round(G()[2]*w/(G()[3]*h),2),.56,'vertical hdmi fills'); g.evaluate("EMev('shape',{v:false})"); g.evaluate("EMev('back',{})"); g.click('#asky')
     # without an adapter, and with a real camera
-    g.goto(B+f'?lang={lang}&src=none&empty'); g.wait_for_timeout(300); chk('noadapter'); g.click('#multi'); g.click('[data-p="0"]'); chk('noPicture'); g.evaluate('EMT.src(true,true)'); chk('check'); g.click('#chkok'); g.wait_for_timeout(100); eq(g.is_visible('#hud'),True,'in the monitor'); g.evaluate("EMT.src(false,true)"); chk('lost'); c.close()
+    g.goto(B+f'?lang={lang}&src=none&empty'+ins); g.wait_for_timeout(300); chk('noadapter'); g.click('#multi'); g.click('[data-p="0"]'); chk('noPicture'); g.evaluate('EMT.src(true,true)'); chk('check'); g.click('#chkok'); g.wait_for_timeout(100); eq(g.is_visible('#hud'),True,'in the monitor'); g.evaluate("EMT.src(false,true)"); chk('lost'); c.close()
 with P() as p:
     br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    for a in [(832,384,'en',True),(832,384,'pt',False),(832,384,'fr',False),(832,384,'es',False),(683,384,'fr',False),(960,600,'pt',False),(1280,720,'en',False)]:
+    for a in [(832,384,'en',True),(832,384,'pt',False),(832,384,'fr',False),(832,384,'es',False),(683,384,'fr',False),(960,600,'pt',False),(1280,720,'en',False),(384,832,'en',True),(384,832,'pt',False),(384,832,'fr',False),(384,832,'es',False),(360,640,'fr',False),(600,960,'pt',False)]:
         try: run(p,*a)
         except Exception as e: err.append((a,repr(e)[:300]))
     br.close()

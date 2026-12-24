@@ -27,22 +27,29 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Compat.window(getWindow()); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         shoots = new Shoots(getFilesDir()); luts().mkdirs(); usb = (UsbManager) getSystemService(USB_SERVICE); dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
+        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
         sound = new Sound((AudioManager) getSystemService(AUDIO_SERVICE), t -> ev("sound", obj("t", t)));
         eng = new Engine(this, this); eng.curve(set.optString("curve"), set.optString("range"));
         FrameLayout f = new FrameLayout(this); f.setBackgroundColor(Color.BLACK); SurfaceView v = new SurfaceView(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
         v.getHolder().addCallback(new SurfaceHolder.Callback() { public void surfaceCreated(SurfaceHolder h) { } public void surfaceChanged(SurfaceHolder h, int k, int w, int hh) { eng.surface(0, h.getSurface(), w, hh); } public void surfaceDestroyed(SurfaceHolder h) { eng.gone(0); } });
         web = new WebView(this); web.setBackgroundColor(Color.TRANSPARENT); web.setOverScrollMode(View.OVER_SCROLL_NEVER); web.setHapticFeedbackEnabled(false); web.setLongClickable(false); web.setOnLongClickListener(x -> true); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100); s.setSupportZoom(false);
-        web.setWebViewClient(new Local()); web.addJavascriptInterface(new Bridge(), "EM"); f.addView(web, new FrameLayout.LayoutParams(-1, -1)); setContentView(f);
+        web.setWebViewClient(new Local()); web.addJavascriptInterface(new Bridge(), "EM"); f.addView(web, new FrameLayout.LayoutParams(-1, -1)); setContentView(f); turning(); f.setOnApplyWindowInsetsListener((q, n) -> { ins = Compat.insets(n); ev("insets", insets()); return n; });
         IntentFilter i = new IntentFilter(PERM); i.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); i.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); Compat.register(this, usbEvents, i);
         Scan.prepare(this); dm.registerDisplayListener(new DisplayManager.DisplayListener() { public void onDisplayAdded(int d) { screens(); } public void onDisplayRemoved(int d) { screens(); } public void onDisplayChanged(int d) { } }, ui);
         if (Build.HARDWARE.contains("ranchu") && getIntent().getBooleanExtra("test", false)) WebView.setWebContentsDebuggingEnabled(true);     // only inside the test emulator
         practice = getIntent().getBooleanExtra("practice", false); if (practice) eng.practice(true); web.loadUrl(HOST + "ui/index.html"); intent(getIntent()); screens();
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); intent(i); }
-    @Override protected void onResume() { super.onResume(); Compat.immersive(getWindow()); web.onResume(); scanUsb(); }
+    @Override protected void onResume() { super.onResume(); bars(); web.onResume(); scanUsb(); }
     @Override protected void onPause() { super.onPause(); }
-    @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) Compat.immersive(getWindow()); }
+    @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) bars(); }
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); bars(); }
+    private boolean wide() { return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
+    private void bars() { Compat.bars(getWindow(), !(wide() && (mode.equals("mon") || mode.equals("take")))); }
+    private volatile boolean rolling;
+    /** The screen follows the phone, also when the phone's own rotation is locked. During a take it stays as it is. */
+    private void turning() { String t = set.optString("turn"); int o = rolling ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED : t.equals("wide") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : t.equals("tall") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR; if (getRequestedOrientation() != o) setRequestedOrientation(o); }
+    private int[] ins = {0, 0, 0, 0, 0}; private JSONObject insets() { float k = getResources().getDisplayMetrics().density; return obj("l", Math.round(ins[0] / k), "t", Math.round(ins[1] / k), "r", Math.round(ins[2] / k), "b", Math.round(ins[3] / k), "k", Math.round(ins[4] / k)); }
     @Override protected void onDestroy() { super.onDestroy(); try { unregisterReceiver(usbEvents); } catch (Exception ignored) { } if (ptp != null) ptp.end(); sound.stop(); closeCapture(); if (client != null) client.dismiss(); eng.practice(false); web.destroy(); }
     @Override public void onBackPressed() { ev("back", new JSONObject()); }
     @Override public boolean onKeyDown(int k, KeyEvent e) { if (("mon".equals(mode) || "take".equals(mode)) && (k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_UP)) { if (e.getRepeatCount() == 0 && "mon".equals(mode)) ev("rec", new JSONObject()); return true; } return super.onKeyDown(k, e); }
@@ -53,6 +60,8 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     private JSONObject source() { return practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false); }
     private volatile boolean live; private JSONObject camera() { return camOn ? obj("on", true, "model", camModel, "battery", camBat, "fps", 0) : obj("on", false); }
     @Override public void auto(int k) { ev("auto", obj("k", k == AutoSense.FOCUS ? "focus" : "exposure")); }
+    @Override public void turned(int q) { ev("turn", obj("q", q)); }
+    @Override public void shape(boolean v) { ev("shape", obj("v", v)); }
     @Override public void started(Formats.F f) { live = true; ev("source", source()); }
     @Override public void failed(String why) { live = false; ev("source", source()); }
     @Override public void state(boolean on, String m, int bat, int fps) { ui.post(() -> { camOn = on; camModel = m; camBat = bat; if (!on) { ptp = null; camDev = null; } ev("camera", camera()); }); }
@@ -105,21 +114,23 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     }
     /** Everything the page may ask the phone. */
     private final class Bridge {
-        @JavascriptInterface public String state() { return obj("settings", set, "source", source(), "camera", camera(), "open", openId == null ? "" : openId, "lang", Locale.getDefault().getLanguage()).toString(); }
+        @JavascriptInterface public String state() { return obj("settings", set, "source", source(), "camera", camera(), "insets", insets(), "open", openId == null ? "" : openId, "lang", Locale.getDefault().getLanguage()).toString(); }
         @JavascriptInterface public void ready() { ui.post(() -> { ready = true; for (String s : queue) web.evaluateJavascript(s, null); queue.clear(); useLut(null); }); }
         @JavascriptInterface public void words(String j) { try { JSONObject o = new JSONObject(j); for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); words.put(k, o.getString(k)); } } catch (JSONException ignored) { } }
         @JavascriptInterface public void gl(double a, double b, double p, double d, double fc, double pk, double x, double y) { eng.view((float) a, (float) b, (float) p, (float) d, (float) fc, (float) pk, (float) x, (float) y); }
         @JavascriptInterface public void sample(double f, double e) { eng.sampleSet((float) f, (float) e); }
         @JavascriptInterface public void practice(boolean on) { ui.post(() -> { if (capDev != null) return; practice = on; eng.practice(on); ev("source", source()); }); }
-        @JavascriptInterface public void mode(String m) { mode = m; eng.senseOn = "mon".equals(m); if (!"wrap".equals(m)) sendId = null; }
+        @JavascriptInterface public void frame(double x, double y, double w, double h, boolean tall, int turn, double cw, double ch, double fw, double fh, double a) { eng.frame((float) x, (float) y, (float) w, (float) h, tall, turn, (float) cw, (float) ch, (float) fw, (float) fh, (float) a); }
+        @JavascriptInterface public void sampleTurn(int r) { eng.sampleTurn = r; }
+        @JavascriptInterface public void mode(String m) { mode = m; ui.post(() -> bars()); eng.senseOn = "mon".equals(m); if (!"wrap".equals(m)) sendId = null; }
         @JavascriptInterface public String shoots() { try { return shoots.list(); } catch (JSONException e) { return "[]"; } }
         @JavascriptInterface public String load(String id) { return shoots.load(id); }
         @JavascriptInterface public void save(String j) { try { shoots.save(j); } catch (Exception e) { android.util.Log.e("Eiger", "save", e); } }
         @JavascriptInterface public void use(String id, String curve) { eng.curve(curve, set.optString("range")); ui.post(() -> useLut(id)); }
-        @JavascriptInterface public void rec(boolean on, boolean fromCam) { if (!fromCam && ptp != null) ptp.record(on); if (on && set.optBoolean("sound") && !practice && (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == 0)) sound.start(); if (!on) sound.stop(); }
+        @JavascriptInterface public void rec(boolean on, boolean fromCam) { rolling = on; ui.post(() -> turning()); if (!fromCam && ptp != null) ptp.record(on); if (on && set.optBoolean("sound") && !practice && (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == 0)) sound.start(); if (!on) sound.stop(); }
         @JavascriptInterface public void still(String id, String f) { eng.still(new File(shoots.dir(id), "stills/" + Shoots.safe(f))); }
         @JavascriptInterface public String stillUrl(String id, String f) { return HOST + "still/" + Shoots.safe(id) + "/" + Shoots.safe(f); }
-        @JavascriptInterface public void settings(String j) { ui.post(() -> { try { set = new JSONObject(j); } catch (JSONException e) { return; } getPreferences(0).edit().putString("settings", j).apply(); eng.curve(set.optString("curve"), set.optString("range")); useLut(null); if (client != null) client.name(set.optString("name")); if (!set.optBoolean("control") && ptp != null) ptp.end(); scanUsb(); }); }
+        @JavascriptInterface public void settings(String j) { ui.post(() -> { try { set = new JSONObject(j); } catch (JSONException e) { return; } getPreferences(0).edit().putString("settings", j).apply(); turning(); eng.curve(set.optString("curve"), set.optString("range")); useLut(null); if (client != null) client.name(set.optString("name")); if (!set.optBoolean("control") && ptp != null) ptp.end(); scanUsb(); }); }
         @JavascriptInterface public String luts() { String[] l = MainActivity.this.luts().list(); if (l == null) l = new String[0]; Arrays.sort(l); return new JSONArray(Arrays.asList(l)).toString(); }
         @JavascriptInterface public void pickLut() { ui.post(() -> { try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_LUT); } catch (ActivityNotFoundException e) { ev("lut", obj("error", "This phone has no file picker.")); } }); }
         @JavascriptInterface public void scan() { sendId = null; ui.post(() -> Scan.start(MainActivity.this)); }

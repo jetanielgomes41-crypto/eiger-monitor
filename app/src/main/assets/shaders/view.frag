@@ -12,7 +12,7 @@ uniform float ma, mb, p, d;  // tool A, tool B, wipe amount, wipe direction
 uniform float fc, pk;     // how much false color / peaking is showing by itself
 uniform float clipC;      // code value where the camera clips
 uniform vec2 zo;          // centre of the punch-in
-uniform float wave;       // 1 darkens the lower half for the waveform (tool 0)
+uniform vec4 M;           // which part of the camera's picture is shown, and how it is turned
 in vec2 q; out vec4 o;
 float dec(float x){
   if(curve==0) return x<.100686685 ? (x-.092864)/8.799461 : (pow(10.,(x-.384316)/.245281)-.064829)/5.555556;           // F-Log2, F-Log2 C
@@ -50,6 +50,7 @@ void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;
   float m=B?mb:ma; vec2 u=q;
   if(m>3.5){ vec2 z=clamp(zo,vec2(.2),vec2(.8)); u=z+(q-.5)/2.5; }
+  u=.5+vec2(dot(M.xy,u-.5),dot(M.zw,u-.5));
   vec3 c=texture(T,u).rgb, k=look(c);
   float f=abs(m-1.)<.5?1.:(abs(m-2.)<.5?fc:0.), e=abs(m-3.)<.5?1.:(abs(m-2.)<.5?pk:0.);
   if(f>0.)k=mix(k,fcol(c),f);
