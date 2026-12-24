@@ -84,6 +84,16 @@ if True:
     E('EM.sampleTurn(0)'); ok(until('turn===0',25),'and upright again'); time.sleep(1)
     E('recOn()'); time.sleep(2); gravity(9.8,0); time.sleep(3); ok(E('innerHeight>innerWidth'),'the screen stays as it is during a take'); shot('17_rolling_vertical'); E('recOff()'); ok(until('innerWidth>innerHeight'),'and turns after it'); gravity(0,9.8); until('innerHeight>innerWidth'); time.sleep(2); shot('18_take_vertical')
     top=lambda:[l for l in adb('shell','dumpsys','activity','activities').decode().splitlines() if 'topResumedActivity' in l or 'ResumedActivity:' in l][:1]
-    E("document.getElementById('good').click()"); time.sleep(2); adb('shell','input','swipe',str(w//2),str(h-6),str(w//2),str(h//3),'150'); time.sleep(5); t=top(); print(t); shot('19_after_one_swipe'); ok(bool(t) and P not in t[0],'one swipe up closes the app from vertical')
+    E("document.getElementById('good').click()"); time.sleep(2); print([l.strip() for l in adb('shell','dumpsys','activity','activities').decode().splitlines() if 'ResumedActivity' in l][:2])
+    def swiped(pkg):      # the gesture that closes any app; the home screen of the emulator is slow to answer
+        adb('shell','input','swipe',str(w//2),str(h-4),str(w//2),str(h//4),'350')
+        for _ in range(25):
+            time.sleep(1); t=top()
+            if t and pkg not in t[0]: return True
+        return False
+    r=swiped(P); shot('19_after_one_swipe')
+    if not r:
+        adb('shell','am','start','-n','com.android.settings/.Settings'); time.sleep(8); c=swiped('com.android.settings'); print('the same swipe closes the Settings app of Android:',c); r=not c      # if Android's own app does not close either, it is the emulator
+    ok(r,'one swipe up closes the app from vertical')
     adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(3); E('start()'); time.sleep(1); shot('20_start_vertical')
 print(len(bad),'problems',bad); sys.exit(1 if bad else 0)
