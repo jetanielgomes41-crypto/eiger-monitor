@@ -60,7 +60,8 @@ if True:
     adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); time.sleep(3); ok(E('shoot&&shoot.project')=='Café promo','a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
     time.sleep(1); shot('09_wrap'); ok(E('mode')=='wrap','the shoot ends by itself after the last shot'); ok(E("[...document.querySelectorAll('#stills img')].map(i=>i.naturalWidth)")==[960,960],'stills are saved')
-    E("EM.sendBack('emu1')"); time.sleep(3); shot('10_scanner'); if E('mode')!='wrap' or b'codescanner' in adb('shell','dumpsys','activity','top'): adb('shell','input','keyevent','4'); time.sleep(1)
+    E("EM.sendBack('emu1')"); time.sleep(3); shot('10_scanner')
+    if E('mode')!='wrap' or b'codescanner' in adb('shell','dumpsys','activity','top'): adb('shell','input','keyevent','4'); time.sleep(1)
     print('mode',E('mode')); adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/r/tok'); time.sleep(5); shot('11_sent'); ok('zip' in got,'the results go back')
     if 'zip' in got:
         open('shots/results.zip','wb').write(got['zip']); z=zipfile.ZipFile(io.BytesIO(got['zip'])); print(z.namelist()); ok({'wrap.json','markers.edl','report.pdf'}<=set(z.namelist()) and sum(n.startswith('stills/') for n in z.namelist())==2,'with report, markers and stills'); print(z.read('markers.edl').decode())
