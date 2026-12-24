@@ -1,0 +1,71 @@
+name: Build Eiger Monitor
+# Checks the logic, builds the APK, runs the app in an emulator and keeps the screenshots. A new number in VERSION on main publishes a release.
+on:
+  workflow_dispatch:
+  push: { branches: [main, dev], paths-ignore: ['README.md', 'CHANGELOG.md'] }
+permissions: { contents: write }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env: { HAS_KEY: "${{ secrets.KEY_B64 != '' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Logic checks
+        run: |
+          curl -sSfL -o /tmp/json.jar https://repo1.maven.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar
+          pip install --quiet numpy opencv-python-headless
+          mkdir /tmp/jc && javac -encoding UTF-8 -d /tmp/jc -cp /tmp/json.jar app/src/main/java/com/eigervisuals/monitor/{Formats,AutoSense,Cube,Shoots,Edl}.java tools/test/{LogicTest,SenseTest}.java
+          java -cp /tmp/jc:/tmp/json.jar com.eigervisuals.monitor.LogicTest
+          python tools/test/sequences.py /tmp/seq && java -cp /tmp/jc com.eigervisuals.monitor.SenseTest /tmp/seq
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Permanent key
+        if: env.HAS_KEY == 'true'
+        run: |
+          echo "${{ secrets.KEY_B64 }}" | base64 -d > "$RUNNER_TEMP/key.jks"
+          echo "KEY_FILE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+          echo "KEY_PASS=${{ secrets.KEY_PASS }}" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          gradle --no-daemon :app:assembleRelease
+          V=$(cat VERSION); mkdir out; cp app/build/outputs/apk/release/app-release.apk "out/Eiger_Monitor_V$V.apk"; ls -la out
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs out/*.apk | head -3
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out }
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Let the emulator use the processor directly
+        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_7, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: bash tools/test/emulator.sh }
+      - name: Keep the screenshots on their own branch
+        if: always()
+        run: |
+          cd shots 2>/dev/null || exit 0
+          git init -q -b shots && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Screenshots of run ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots
+  release:
+    needs: [apk, emulator]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env: { HAS_KEY: "${{ secrets.KEY_B64 != '' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Publish if this version is new
+        if: env.HAS_KEY == 'true'      # an APK with a throwaway key could never be updated, so it is not published
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(cat VERSION); gh release view "V$V" >/dev/null 2>&1 && exit 0
+          T=$(sed -n "s/^## V$V[: ]*//p" CHANGELOG.md | head -1)
+          awk "/^## V$V/{f=1;next}/^## /{f=0}f" CHANGELOG.md > notes.md
+          gh release create "V$V" out/*.apk --title "V$V ${T}" --notes-file notes.md

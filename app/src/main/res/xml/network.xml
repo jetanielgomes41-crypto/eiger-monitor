@@ -1,0 +1,2 @@
+<!-- The connection to the computer on the same Wi-Fi is plain http. The app refuses every address outside the local network (Net.java). -->
+<network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>

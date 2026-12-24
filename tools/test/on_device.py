@@ -1,0 +1,52 @@
+import subprocess, time, json, zipfile, io, threading, http.server, sys, re
+import numpy as np, cv2
+from playwright.sync_api import sync_playwright
+P='com.eigervisuals.monitor'; bad=[]; got={}
+def adb(*a): return subprocess.run(['adb',*a],capture_output=True).stdout
+def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1)
+def ok(c,t): print('ok  ' if c else 'BAD ',t,flush=True); c or bad.append(t)
+def cube():
+    s='LUT_3D_SIZE 2\n'
+    for b in(0,1):
+        for g in(0,1):
+            for r in(0,1): s+=f'{r} {g*.6} {b*.2}\n'
+    return s
+pack=io.BytesIO(); z=zipfile.ZipFile(pack,'w'); z.writestr('luts/Test look.cube',cube()); z.writestr('shoot.json',json.dumps({'type':'eiger-shoot','format':1,'id':'emu1','project':'Café promo','client':'Café Central','log':'flog2c','shots':[{'id':'a','n':'Cup, close-up','fps':25,'f':'16:9','notes':'Steam'},{'id':'b','n':'Reel','fps':50,'f':'9:16'}]})); z.close()
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(s,*a): pass
+    def do_GET(s): s.send_response(200 if s.path=='/p/tok' else 404); s.end_headers(); s.path=='/p/tok' and s.wfile.write(pack.getvalue())
+    def do_POST(s): got['zip']=s.rfile.read(int(s.headers['Content-Length'])); s.send_response(200); s.end_headers(); s.wfile.write(b'{}')
+threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8200),H).serve_forever,daemon=True).start()
+print(adb('shell','am','start','-W','-n',f'{P}/.MainActivity','--ez','practice','true','--ez','test','true').decode()); time.sleep(9); shot('01_start')
+pid=adb('shell','pidof',P).decode().strip(); ok(bool(pid),'the app is running')
+adb('forward','tcp:9222',f'localabstract:webview_devtools_remote_{pid}')
+with sync_playwright() as p:
+    b=p.chromium.connect_over_cdp('http://localhost:9222'); g=b.contexts[0].pages[0]; E=g.evaluate
+    print(E('EM.info()')); ok('Error' not in E('EM.info()'),'the engine reports no error')
+    print('size',E('[innerWidth,innerHeight,devicePixelRatio]'))
+    E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
+    def slide(i,a,c,n=14):
+        for k in range(n+1): E(f"(()=>{{const e=document.getElementById('{i}');e.value={a+(c-a)*k/n};e.dispatchEvent(new Event('input'))}})()"); time.sleep(.07)
+    def watch(fn,key):
+        t=[0]; stop=[0]; mx=0; th=None
+        fn(); 
+        for _ in range(12): mx=max(mx,E('W.'+key)); time.sleep(.05)
+        return mx
+    slide('exp',.6,0); time.sleep(3.5); slide('foc',2.6,1); time.sleep(2.5)
+    ok(watch(lambda:slide('foc',1,3.2),'pk')>.5,'peaking comes up by itself when the focus moves'); shot('03_focus'); time.sleep(2.5); ok(E('W.pk')==0,'peaking goes away'); slide('foc',3.2,1); time.sleep(2.5)
+    ok(watch(lambda:slide('exp',0,-1.4,8),'fc')>.5,'false color comes up by itself when the exposure moves'); shot('04_exposure'); time.sleep(3.5); ok(E('W.fc')==0,'false color goes away'); slide('exp',-1.4,.4); time.sleep(3)
+    for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
+    E('go(2)'); adb('shell','input','keyevent','25'); time.sleep(1.8); ok(E('rolling'),'the volume key starts a take'); shot('06_rolling'); adb('shell','input','keyevent','25'); time.sleep(.6); ok(not E('rolling'),'and stops it'); shot('07_take')
+    E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
+    adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); time.sleep(3); ok(E('shoot&&shoot.project')=='Café promo','a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
+    for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
+    time.sleep(1); shot('09_wrap'); ok(E('mode')=='wrap','the shoot ends by itself after the last shot'); ok(E("[...document.querySelectorAll('#stills img')].map(i=>i.naturalWidth)")==[960,960],'stills are saved')
+    E("EM.sendBack('emu1')"); time.sleep(3); shot('10_scanner'); adb('shell','input','keyevent','4'); time.sleep(1)
+    adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/r/tok'); time.sleep(5); shot('11_sent'); ok('zip' in got,'the results go back')
+    if 'zip' in got:
+        open('shots/results.zip','wb').write(got['zip']); z=zipfile.ZipFile(io.BytesIO(got['zip'])); print(z.namelist()); ok({'wrap.json','markers.edl','report.pdf'}<=set(z.namelist()) and sum(n.startswith('stills/') for n in z.namelist())==2,'with report, markers and stills'); print(z.read('markers.edl').decode())
+    print(E('EM.info()'))
+    # a second screen
+    adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(4); shot('12_second_screen'); ok('Presentation' in adb('shell','dumpsys','window').decode() or 'ClientScreen' in adb('shell','dumpsys','window').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
+    adb('shell','input','keyevent','3'); time.sleep(1.5); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(2.5); im=shot('13_back_again'); ok(bool(adb('shell','pidof',P).decode().strip()==pid),'it survives leaving and coming back')
+print(len(bad),'problems',bad); sys.exit(1 if bad else 0)

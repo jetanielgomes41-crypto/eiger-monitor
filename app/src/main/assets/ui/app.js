@@ -1,0 +1,153 @@
+'use strict';
+/* The screens and gestures. The picture itself is drawn under this page by the phone (see Engine.java). EM is the bridge to it. */
+const $=i=>document.getElementById(i),T=LANG.t;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const TOOLS=['Waveform','False color','Picture','Peaking','Punch-in'];
+const CURVES=[['flog2c','Fujifilm F-Log2 C'],['flog2','Fujifilm F-Log2'],['flog','Fujifilm F-Log'],['slog3','Sony S-Log3 (S-Gamut3.Cine)'],['clog3','Canon C-Log3 (Cinema Gamut)'],['vlog','Panasonic V-Log'],['nlog','Nikon N-Log'],['rec709','No log, normal picture']];
+const logName=k=>k==='rec709'?T('No log'):(CURVES.find(c=>c[0]===k)||CURVES[0])[1].replace(/^\w+ /,'').replace(/ \(.*/,'');
+let ST=JSON.parse(EM.state()),S=ST.settings,shoot=null;
+let src=ST.source||{on:false},cam=ST.camera||{on:false};
+/* ---------- picture ---------- */
+let rect={x:0,y:0,w:1,h:1};
+const W={a:2,b:2,p:0,d:1,fc:0,pk:0,zx:.5,zy:.5};let gq=0;
+const draw=()=>{if(!gq)gq=requestAnimationFrame(()=>{gq=0;EM.gl(W.a,W.b,W.p,W.d,W.fc,W.pk,W.zx,W.zy)})};
+const layout=()=>{const w=innerWidth,h=innerHeight,k=Math.min(w/16,h/9);rect={w:k*16,h:k*9};rect.x=(w-rect.w)/2;rect.y=(h-rect.h)/2;const s=$('pic').style;s.left=rect.x+'px';s.top=rect.y+'px';s.width=rect.w+'px';s.height=rect.h+'px';
+  $('rec').style.right=Math.max(10,(rect.x-60)/2)+'px';guide()};
+const goal={fc:0,pk:0},offT={};let raf=0,ft=0;
+/* up in 70 ms, away in 240 ms, whatever the screen's refresh rate */
+const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/70):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}draw();if(more)raf=requestAnimationFrame(step)};
+const kick=()=>{if(!raf){ft=performance.now();raf=requestAnimationFrame(step)}};
+const calm=()=>{goal.fc=goal.pk=0;kick()};
+/* a tool comes up by itself when the camera changes */
+const pop=(k,ms,label)=>{if(!S.auto||rolling||client||open||mode!=='mon')return;clearTimeout(offT[k]);goal[k==='fc'?'pk':'fc']=0;goal[k]=1;kick();if(cur===2)say(label);offT[k]=setTimeout(()=>{goal[k]=0;kick()},ms)};
+/* ---------- monitor ---------- */
+let cur=2,last=1,client=false,open=false,peek=false,rolling=false,mode='',tm,idleT,rt,rs=0,soundBad='',camFps=0;
+const say=t=>{$('name').textContent=t;$('name').style.opacity=1;clearTimeout(tm);tm=setTimeout(()=>$('name').style.opacity=0,1700)};
+const ticks=()=>[...$('ticks').children].forEach((e,k)=>e.classList.toggle('on',k===cur));
+const show=i=>{W.a=W.b=i;W.p=0;for(let k=0;k<5;k++){$('o'+k).classList.toggle('on',k===i);$('o'+k).style.clipPath=''}$('edge').style.display='none';draw()};
+const go=i=>{if(i<0||i>4){bump(i<0?1:-1);return}if(i!==2)last=i;else if(cur!==2)last=cur;cur=i;show(i);ticks();say(T(TOOLS[i]))};
+const bump=d=>{const s=$('hud').style;s.transition='transform .14s';s.transform=`translateX(${d*14}px)`;setTimeout(()=>s.transform='',140);EM.buzz(12);say(T(TOOLS[cur]))};
+const guide=()=>{const e=$('guide'),x=shoot&&shotNow(),f=x&&x.f;if(!x||client||mode!=='mon'||!f||f==='16:9'){e.style.display='none';return}const r={'9:16':9/16,'4:5':.8,'1:1':1}[f]||0;e.dataset.f=f;e.style.setProperty('--w',(1-r*9/16)/2*100+'%');e.style.display='block'};
+const setClient=c=>{client=c;$('hud').hidden=c;$('rec').hidden=c;$('logo').hidden=!c;$('logo').textContent=S.name||'';ring();calm();show(c?2:cur);guide()};
+const setList=o=>{open=o;if(o){calm();rows()}else $('addn').blur();$('list').classList.toggle('on',o);if(o){const c=document.querySelector('#rows .cur');if(c)$('rows').scrollTop=c.offsetTop-$('rows').offsetTop-60}};
+const wipe=(n,p,d)=>{W.a=cur;W.b=n;W.p=p;W.d=d;const k=100-p*100;for(let i=0;i<5;i++){$('o'+i).classList.toggle('on',i===cur||i===n);$('o'+i).style.clipPath=i===n?(d>0?`inset(0 ${k}% 0 0)`:`inset(0 0 0 ${k}%)`):(d>0?`inset(0 0 0 ${p*100}%)`:`inset(0 ${p*100}% 0 0)`)}$('edge').style.display=p>0&&p<1?'block':'none';$('edge').style.left=(d>0?p*100:k)+'%';draw()};
+let wr=0;const glide=(n,from,to,d,done)=>{const t=performance.now(),f=x=>{const k=Math.min(1,Math.max(0,(x-t)/150));wipe(n,from+(to-from)*k,d);if(k<1)wr=requestAnimationFrame(f);else{wr=0;done()}};wr=requestAnimationFrame(f)};
+const flip=()=>go(cur===2?last:2);
+const zoomAt=(x,y)=>{W.zx=Math.min(.8,Math.max(.2,(x-rect.x)/rect.w));W.zy=Math.min(.8,Math.max(.2,(y-rect.y)/rect.h));$('loc').style.left=(W.zx-.2)*100+'%';$('loc').style.top=(W.zy-.2)*100+'%';draw()};
+const poke=()=>{$('idle').hidden=true;clearTimeout(idleT);if(mode==='mon'&&!rolling&&S.remind)idleT=setTimeout(()=>{if(mode==='mon'&&!rolling&&!open&&!client)$('idle').hidden=false},25000)};
+let s=null,tapT=0,tapP=null,hold;
+const pd=e=>{if(mode!=='mon'||s||e.target.closest('button,#list,.scr,#ring2,#ask'))return;poke();if(open){setList(false);return}if(wr){cancelAnimationFrame(wr);wr=0;show(cur)}
+ s={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId,ax:'',p:0};clearTimeout(hold);hold=setTimeout(()=>{if(s&&!s.ax&&!client&&cur!==2){peek=true;show(2);say(T('Clean picture'))}},320)};
+const pm=e=>{if(!s||e.pointerId!==s.id||peek)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+ if(!s.ax){if(Math.hypot(dx,dy)<10)return;s.ax=Math.abs(dx)>Math.abs(dy)?'x':'y';clearTimeout(hold)}
+ if(s.ax==='x'&&!client){const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){show(cur);return}s.p=Math.min(1,Math.abs(dx)/rect.w*1.5);wipe(n,s.p,d);say(T(TOOLS[n]))}};
+const pu=e=>{if(!s||e.pointerId!==s.id)return;clearTimeout(hold);const g=s,dx=e.clientX-g.x,dy=e.clientY-g.y,dt=Math.max(1,e.timeStamp-g.t),off=e.type==='pointercancel';s=null;
+ if(peek){peek=false;show(cur);say(T(TOOLS[cur]));return}
+ if(g.ax==='x'){if(client)return;const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){bump(d);return}const yes=!off&&(Math.abs(dx)>rect.w*.25||(Math.abs(dx)>24&&Math.abs(dx)/dt>.35));glide(n,g.p,yes?1:0,d,()=>{if(yes)go(n);else{show(cur);say(T(TOOLS[cur]))}});return}
+ if(off)return;if(g.ax==='y'){if(Math.abs(dy)<34||rolling)return;if(client){if(dy<0)setClient(false)}else if(dy<0)setList(true);else setClient(true);return}
+ if(client)return;const near=tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<60;
+ if(e.timeStamp-tapT<320&&near){tapT=0;clearTimeout(zt);flip()}else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];if(cur===4){const p=tapP;clearTimeout(zt);zt=setTimeout(()=>{if(cur===4){const k=1/2.5;zoomAt(rect.x+rect.w*(W.zx+((p[0]-rect.x)/rect.w-.5)*k),rect.y+rect.h*(W.zy+((p[1]-rect.y)/rect.h-.5)*k))}},330)}}};let zt;
+addEventListener('pointerdown',pd);addEventListener('pointermove',pm);addEventListener('pointerup',pu);addEventListener('pointercancel',pu);addEventListener('contextmenu',e=>e.preventDefault());
+/* ---------- practice picture ---------- */
+const ring=()=>$('ring2').hidden=!(src.sample&&mode==='mon'&&!client);
+$('foc').oninput=$('exp').oninput=()=>{poke();EM.sample(+$('foc').value,+$('exp').value)};
+/* ---------- shoots ---------- */
+const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();guide();EM.mode(n)};
+const setListQuiet=()=>{open=false;$('list').classList.remove('on')};
+const shotNow=()=>shoot.shots[shoot.i]||shoot.shots[0];
+const save=()=>{if(shoot)EM.save(JSON.stringify(shoot))};
+const iso=t=>{const d=new Date(t),p=(n,k=2)=>String(n).padStart(k,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(),3)}`};
+const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const PRE=[['Interview',25,'16:9'],['Reel',50,'9:16'],['B-roll',100,'16:9']];
+const setText=x=>`${x.fps}p  ${x.f}`;
+const start=()=>{shoot=null;const L=JSON.parse(EM.shoots());
+ $('packs').innerHTML=L.slice(0,3).map((x,i)=>`<button class="b ${i?'':'r'}" data-id="${esc(x.id)}"><span>${esc(x.project||T('Shoot'))}<small>${esc([x.finished?T('Finished'):x.started?T('Continue'):x.studio?T('From Production Studio'):'',x.done+' / '+x.total].filter(Boolean).join(', '))}</small></span></button>`).join('')||`<p class="msg">${esc(T('Shoots you send from Production Studio appear here.'))}</p>`;
+ $('pres').innerHTML=PRE.map((p,i)=>`<button class="b" data-p="${i}">${esc(T(p[0]))}, ${p[1]}p${p[2]==='16:9'?'':', '+p[2]}</button>`).join('');srcText();screen('start')};
+$('packs').onclick=e=>{const b=e.target.closest('[data-id]');if(b)openShoot(b.dataset.id)};
+const openShoot=id=>{const t=EM.load(id);if(!t){toast(T('This shoot could not be opened.'));start();return}shoot=JSON.parse(t);shoot.i=Math.min(shoot.i||0,shoot.shots.length-1);const n=shoot.shots.findIndex(x=>!x.done);if(n>=0&&shotNow().done)shoot.i=n;if(shoot.multi==null)shoot.multi=$('multi').checked;EM.use(shoot.id,shoot.log||S.curve);camFps=0;check()};
+$('pres').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PRE[b.dataset.p],d=new Date();
+ shoot={format:1,id:nid(),project:T(p[0])+' '+iso(d).slice(0,10),studio:false,log:S.curve,multi:$('multi').checked,open:true,preset:p,i:0,shots:[{id:nid(),n:T('Shot')+' 1',fps:p[1],f:p[2],takes:[],done:false}]};save();EM.use(shoot.id,shoot.log);camFps=0;check()};
+$('qr').onclick=()=>EM.scan();
+/* ---------- ready check: only what needs a hand ---------- */
+const check=()=>{const x=shotNow(),li=[];let ok=true;
+ if(!src.on){li.push([1,T('Plug the capture adapter into the phone.')]);ok=false}
+ if(src.on&&!src.sample){li.push([cam.on&&cam.fps?+(cam.fps!==x.fps):1,T('Camera at {0}p',x.fps)]);if((shoot.log||S.curve)!=='rec709')li.push([1,T('Recording in {0}',logName(shoot.log||S.curve))]);
+  if(cam.on&&cam.battery>0)li.push([+(cam.battery<25),T('Camera battery {0}%',cam.battery)]);
+  if(shoot.multi)li.push([1,T('Timecode set to the current time, Free Run, on every camera and recorder')])}
+ if(ok&&!li.some(l=>l[0])){enter(T('Ready'));return}
+ $('chkt').textContent=ok?T('Check the camera'):T('No picture yet');$('oks').innerHTML=li.map(l=>`<li class="${l[0]?'bad':''}">${esc(l[1])}</li>`).join('');
+ $('chkok').textContent=ok?T('It is set'):T('Use the practice picture');$('chkno').textContent=T('Back');screen('chk')};
+$('chkok').onclick=()=>{if(!src.on){EM.practice(true);return}camFps=shotNow().fps;enter(T('Ready'))};$('chkno').onclick=()=>start();
+const bar=()=>{const x=shotNow(),k=shoot.shots.length;$('shot').textContent=(shoot.open?'':`${shoot.i+1} / ${k}   `)+x.n;$('set').textContent=setText(x)};
+const enter=m=>{shoot.started=true;screen('mon');cur=2;show(2);ticks();bar();say(m);need();poke();save()};
+const need=()=>{const x=shotNow(),b=$('need'),real=src.on&&!src.sample;const at=cam.on&&cam.fps?cam.fps:camFps;b.hidden=!(real&&at&&at!==x.fps);b.textContent=T('Set the camera to {0}p',x.fps)};
+$('need').onclick=()=>{camFps=shotNow().fps;need()};$('idle').onclick=poke;$('snd').onclick=()=>$('snd').hidden=true;
+/* ---------- recording ---------- */
+const recOn=fromCam=>{if(rolling||(mode!=='mon'&&!(mode==='take'&&fromCam)))return;if(mode==='take')screen('mon');if(client)setClient(false);if(open)setList(false);if(wr){cancelAnimationFrame(wr);wr=0}s=null;rolling=true;soundBad='';cur=2;goal.fc=goal.pk=W.fc=W.pk=0;show(2);ticks();clearTimeout(idleT);$('idle').hidden=true;$('snd').hidden=true;$('hud').hidden=true;$('roll').hidden=false;$('rec').classList.add('on');rs=Date.now();$('tc').textContent='0:00';rt=setInterval(()=>$('tc').textContent=mmss((Date.now()-rs)/1000),250);EM.buzz(30);EM.rec(true,!!fromCam);const x=shotNow();stillAt=x.id+'_'+(x.takes.length+1)+'.jpg';stillT=setTimeout(()=>{stillT=0;EM.still(shoot.id,stillAt)},1000)};let stillT=0,stillAt='';
+const recOff=fromCam=>{if(!rolling)return;rolling=false;clearInterval(rt);if(stillT){clearTimeout(stillT);stillT=0;EM.still(shoot.id,stillAt)}const en=Date.now(),x=shotNow();$('rec').classList.remove('on');$('roll').hidden=true;EM.buzz(30);EM.rec(false,!!fromCam);
+ x.takes.push({k:x.takes.length+1,start:iso(rs),end:iso(en),sec:Math.round((en-rs)/100)/10,good:false,flag:soundBad,still:stillAt});save();$('tkname').textContent=T('{0}, take {1}, {2}',x.n,x.takes.length,mmss((en-rs)/1000));$('tkflag').textContent=soundBad?T(soundBad):'';screen('take')};
+const toggle=()=>rolling?recOff():recOn();
+let ht=0,hf=0;const hr=$('rec'),hring=v=>$('ring').style.strokeDasharray=v+' 100';
+const hstop=()=>{clearTimeout(ht);cancelAnimationFrame(hf);ht=hf=0;hring(0)};
+hr.onpointerdown=e=>{e.preventDefault();try{hr.setPointerCapture(e.pointerId)}catch{}if(rolling){recOff();return}hstop();const t=performance.now(),f=x=>{hring(Math.min(100,Math.max(0,(x-t)/3.8)));hf=requestAnimationFrame(f)};hf=requestAnimationFrame(f);ht=setTimeout(()=>{hstop();recOn()},380)};
+hr.onpointerup=hr.onpointercancel=()=>{if(ht){hstop();if(!rolling)say(T('Hold to record'))}};
+hr.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')toggle()};
+$('again').onclick=()=>{enter(T('Take {0}',shotNow().takes.length+1))};
+$('good').onclick=()=>{const x=shotNow(),k=x.takes[x.takes.length-1];if(k)k.good=true;x.done=true;
+ if(shoot.open){const p=shoot.preset,n=shoot.shots.length+1;shoot.shots.push({id:nid(),n:T('Shot')+' '+n,fps:x.fps,f:x.f,takes:[],done:false});shoot.i=n-1;save();enter(shotNow().n);return}
+ let n=shoot.shots.findIndex((y,i)=>i>shoot.i&&!y.done);if(n<0)n=shoot.shots.findIndex(y=>!y.done);if(n<0){save();wrap();return}pick(n)};
+const pick=n=>{const was=shotNow().fps;shoot.i=n;const x=shotNow();if(!camFps)camFps=was;save();enter(x.n)};
+/* ---------- shotlist ---------- */
+const real=()=>shoot.shots.filter(x=>!(shoot.open&&!x.takes.length));
+const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
+ $('rows').innerHTML=shoot.shots.map((x,i)=>`<button data-i="${i}" class="${i===shoot.i?'cur ':''}${x.done?'done':''}"><i></i><b>${esc(x.n)}${x.notes?`<em>${esc(x.notes)}</em>`:''}</b><small>${esc(setText(x))}${x.takes.length?'<br>'+esc(T('takes: {0}',x.takes.length)):''}</small></button>`).join('')};
+$('rows').onclick=e=>{const b=e.target.closest('button');if(b){setList(false);pick(+b.dataset.i)}};
+$('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();if(!v)return;const x=shotNow(),lastOpen=shoot.open&&shoot.shots[shoot.shots.length-1];if(lastOpen&&!lastOpen.takes.length&&/ \d+$/.test(lastOpen.n))lastOpen.n=v;else shoot.shots.push({id:nid(),n:v,fps:x.fps,f:x.f,takes:[],done:false,added:true});$('addn').value='';save();rows();bar();$('rows').scrollTop=1e6};
+$('close').onclick=()=>setList(false);$('bar').onclick=()=>{poke();setList(true)};
+/* ---------- wrap ---------- */
+const wrap=()=>{shoot.finished=true;save();const L=real(),d=L.filter(x=>x.done).length,m=L.filter(x=>!x.done),t=L.reduce((a,x)=>a+x.takes.length,0);
+ $('wtitle').textContent=!t?T('Nothing recorded yet'):m.length===1?T('1 shot missing'):m.length?T('{0} shots missing',m.length):T('You have every shot');
+ $('wtext').textContent=m.length&&t?m.map(x=>x.n).join(', '):T('Good shots: {0}. Takes: {1}.',d,t);
+ $('stills').innerHTML=L.flatMap(x=>x.takes.filter((k,i,a)=>k.still&&(k.good||!a.some(q=>q.good)&&i===a.length-1)).map(k=>`<figure><img src="${esc(EM.stillUrl(shoot.id,k.still))}" alt=""><figcaption>${esc(x.n)}</figcaption></figure>`)).join('');
+ $('send').textContent=shoot.studio?T('Send to Production Studio'):T('Share the report');$('share').textContent=T('Other ways');$('share').hidden=!shoot.studio;$('send').disabled=$('share').disabled=!t;$('wmsg').textContent='';screen('wrap')};
+$('finish').onclick=()=>{setList(false);wrap()};
+$('send').onclick=()=>{if(shoot.studio){$('wmsg').textContent=T('In Production Studio, open the project and press Receive from phone. Then scan the code.');EM.sendBack(shoot.id)}else EM.share(shoot.id,'report')};
+$('share').onclick=()=>EM.share(shoot.id,'studio');
+$('back').onclick=()=>{shoot.finished=false;enter(shotNow().n)};$('new').onclick=()=>start();
+/* ---------- settings ---------- */
+const settings=()=>{const o=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`,sel=(k,L)=>`<select data-k="${k}">${L.map(x=>o(x[0],x[1])).join('')}</select>`,tg=k=>`<label class="tg"><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}></label>`,f=(l,h,c)=>`<div class="f"><div>${esc(T(l))}${h?`<small>${esc(T(h))}</small>`:''}</div><div>${c}</div></div>`;
+ const luts=JSON.parse(EM.luts());
+ $('sform').innerHTML=f('Your camera records in','',sel('curve',CURVES.map(c=>[c[0],T(c[1])])))+f('Look','A .cube file made for your log. Without one, the app makes a normal picture.',`<div class="row">${sel('lut',[['',T('Normal picture')]].concat(luts.map(x=>[x,x.replace(/\.cube$/i,'')])))}<button class="b" id="lutadd">${esc(T('Add a .cube file'))}</button></div>`)
+ +f('Tools appear by themselves','Peaking when you focus, false color when you change the exposure.',tg('auto'))+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))
+ +f('Connect to a Fujifilm camera by USB','A second cable from the camera. Fujifilm says that controlling a camera from other software can end its warranty.',tg('control'))
+ +f('Name in the client view','',`<input type="text" data-k="name" maxlength="40" value="${esc(S.name)}">`)+f('HDMI range','Change this only if the picture looks washed out or too hard.',sel('range',[['auto',T('Automatic')],['limited',T('Limited')],['full',T('Full')]]))
+ +f('Technical information','Send this if something does not work.',`<div class="row"><button class="b" id="cpy">${esc(T('Copy'))}</button></div>`)+`<pre id="info">${esc(EM.info())}</pre>`;
+ for(const e of document.querySelectorAll('#sform [data-k]')){if(e.tagName==='SELECT')e.value=S[e.dataset.k]||'';e.onchange=()=>{S[e.dataset.k]=e.type==='checkbox'?e.checked:e.value;EM.settings(JSON.stringify(S))}}
+ $('lutadd').onclick=()=>EM.pickLut();$('cpy').onclick=()=>{EM.copy(EM.info());toast(T('Copied'))};screen('sett')};
+$('gear').onclick=settings;$('sback').onclick=()=>start();
+/* ---------- messages ---------- */
+let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)};
+const ask=(t,yes,fn)=>{$('askt').textContent=t;$('asky').textContent=yes;$('askn').textContent=T('Cancel');$('ask').hidden=false;$('asky').onclick=()=>{$('ask').hidden=true;fn()};$('askn').onclick=()=>$('ask').hidden=true};
+const srcText=()=>{$('src').textContent=src.sample?T('Practice picture'):src.on?T('Picture from the camera')+(cam.on?', '+cam.model:''):T('No capture adapter connected');$('practice').textContent=src.sample?T('Stop practising'):T('Use the practice picture');$('practice').hidden=src.on&&!src.sample};
+$('practice').onclick=()=>EM.practice(!src.sample);
+/* ---------- what the phone tells us ---------- */
+window.EMev=(n,d)=>{switch(n){
+ case 'source':{const was=src.on;src=d;srcText();ring();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();toast(T('The picture is gone. Check the cable.'))}}break}
+ case 'auto':poke();d.k==='focus'?pop('pk',900,T('Focusing')):pop('fc',2000,T('Exposure'));break;
+ case 'camera':{const was=cam;cam=d;srcText();if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
+ case 'rec':if(mode==='mon')toggle();break;
+ case 'sound':soundBad=soundBad||d.t;break;
+ case 'pack':if(d.error)toast(T(d.error));else{if(mode==='mon'||rolling)toast(T('A new shoot arrived. You find it on the start screen.'));else openShoot(d.id)}break;
+ case 'sent':$('wmsg').textContent=T(d.ok?'Sent. It is in the project now.':d.error);break;
+ case 'lut':if(d.error)toast(T(d.error));else{S.lut=d.name;EM.settings(JSON.stringify(S));if(mode==='sett')settings()}break;
+ case 'back':back();break}};
+const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
+addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(mode==='mon'){const f={ArrowLeft:()=>client||rolling||go(cur-1),ArrowRight:()=>client||rolling||go(cur+1),ArrowUp:()=>client?setClient(false):rolling||setList(true),ArrowDown:()=>open?setList(false):rolling||setClient(true)}[e.key];if(f){e.preventDefault();poke();f()}}});
+/* fixed words */
+for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'Start without one',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',idle:'Not recording',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
+$('addn').placeholder=T('Add a shot');$('rec').setAttribute('aria-label',T('Record'));
+$('key').innerHTML=[['#e61414','Clipped'],['#f5cd28','+3 stops'],['#ee8ca0','+1'],['#28a546','Mid grey'],['#1e82be','\u22123'],['#1c3eaa','\u22125']].map(k=>`<li><i style="background:${k[0]}"></i>${esc(T(k[1]))}</li>`).join('');
+const waveLines=()=>{const g={flog2c:.391,flog2:.391,flog:.4595,slog3:.4105,clog3:.3434,vlog:.4233,nlog:.3637,rec709:.4895}[S.curve]||.39;$('wgrey').style.bottom=g*52+'%';$('wclip').style.bottom=(EM.clip?EM.clip():.9)*52+'%'};
+setInterval(()=>{if(cur===0||W.b===0)waveLines()},500);waveLines();
+addEventListener('resize',layout);layout();zoomAt(rect.x+rect.w*.5,rect.y+rect.h*.5);show(2);ticks();start();if(ST.open)openShoot(ST.open);EM.words(JSON.stringify(Object.fromEntries(['Good shots','Takes','Take','Good','Done','Missing','The sound clipped.','No sound from the camera.'].map(k=>[k,T(k)]))));EM.ready();

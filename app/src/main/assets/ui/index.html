@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Eiger Monitor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="style.css"></head><body>
+<div id="pic">
+  <div class="ov" id="o0"><div class="wl" id="wclip"></div><div class="wl" id="wgrey"></div></div>
+  <div class="ov" id="o1"><ul class="key" id="key"></ul></div>
+  <div class="ov" id="o2"></div><div class="ov" id="o3"></div>
+  <div class="ov" id="o4"><div class="loc"><i id="loc"></i></div></div>
+  <div id="edge"></div><div id="guide"><i></i><i></i></div>
+  <div id="hud" hidden>
+    <div class="tl"><button id="idle" class="pill" hidden></button><button id="need" class="pill" hidden></button><button id="snd" class="pill" hidden></button></div>
+    <div id="pos"><div id="ticks"><i></i><i></i><i></i><i></i><i></i></div><div id="name" aria-live="polite"></div></div>
+    <button id="bar"><span id="shot"></span><span id="set"></span></button>
+  </div>
+  <div id="roll" hidden><span id="tc">0:00</span></div>
+  <div id="logo" hidden></div>
+</div>
+<button id="rec" hidden><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><circle id="ring" cx="30" cy="30" r="27" pathLength="100"/></svg><i></i></button>
+<div id="ring2" hidden><label><span id="lf"></span><input id="foc" type="range" min="0" max="4" step="0.01"></label><label><span id="le"></span><input id="exp" type="range" min="-3" max="2" step="0.05"></label></div>
+
+<aside id="list"><header><span id="left"></span><button id="finish"></button><button id="close"></button></header><div id="rows"></div>
+  <form id="addf"><input id="addn" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="addb"></button></form></aside>
+
+<section class="scr low" id="take" hidden><h2 id="tkname"></h2><p id="tkflag" class="flag"></p><div class="row"><button class="b r" id="good"></button><button class="b" id="again"></button></div></section>
+
+<section class="scr" id="chk" hidden><div class="in"><h2 id="chkt"></h2><ul id="oks"></ul><div class="row"><button class="b r" id="chkok"></button><button class="b" id="chkno"></button></div></div></section>
+
+<section class="scr" id="start" hidden><div class="in"><div class="two"><div><h2 id="s1"></h2><div id="packs"></div><button class="b" id="qr"></button></div>
+  <div><h2 id="s2"></h2><div id="pres"></div><label class="tg"><input type="checkbox" id="multi"><span id="multil"></span></label></div></div>
+  <footer><span id="src"></span><button id="practice" class="t"></button><button id="gear" class="t"></button></footer></div></section>
+
+<section class="scr" id="wrap" hidden><div class="in"><h2 id="wtitle"></h2><p id="wtext"></p><div id="stills"></div><div class="row"><button class="b r" id="send"></button><button class="b" id="share"></button><button class="b" id="back"></button><button class="b" id="new"></button></div><p id="wmsg" class="msg" aria-live="polite"></p></div></section>
+
+<section class="scr" id="sett" hidden><div class="in"><div class="hd"><h2 id="stt"></h2><button class="b" id="sback"></button></div><div id="sform"></div></div></section>
+
+<div id="ask" hidden><div class="box"><p id="askt"></p><div class="row"><button class="b r" id="asky"></button><button class="b" id="askn"></button></div></div></div>
+<div id="toast" hidden></div>
+<script src="lang.js"></script><script src="app.js"></script></body></html>
