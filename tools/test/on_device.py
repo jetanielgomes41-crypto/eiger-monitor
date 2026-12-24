@@ -45,17 +45,24 @@ if True:
     print(E('EM.info()')); ok('Error' not in E('EM.info()'),'the engine reports no error')
     print('size',E('[innerWidth,innerHeight,devicePixelRatio]'))
     E("document.querySelector('[data-p=\"0\"]').click()"); time.sleep(1.5); im=shot('02_monitor'); h,w=im.shape[:2]; ok(im[h//4:h//2,w//3:2*w//3].std()>8,'a picture is on the screen')
-    def slide(i,a,c,n=14):
+    def slide(i,a,c,sec=1.2):      # moved inside the page, at the speed of a hand
+        E(f"new Promise(r=>{{const e=document.getElementById('{i}'),t0=performance.now(),f=()=>{{const u=Math.min(1,(performance.now()-t0)/{sec*1000});e.value={a}+({c}-({a}))*u;e.dispatchEvent(new Event('input'));u<1?setTimeout(f,60):r(1)}};f()}})")
+    def until(x,sec=10):
+        t=time.time()
+        while time.time()-t<sec:
+            if E(x): return True
+            time.sleep(.2)
+        return False
         for k in range(n+1): E(f"(()=>{{const e=document.getElementById('{i}');e.value={a+(c-a)*k/n};e.dispatchEvent(new Event('input'))}})()"); time.sleep(.07)
     E("window._a=[];window._m={pk:0,fc:0};{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_a.push(d.k);return o(n,d)};setInterval(()=>{for(const k in _m)_m[k]=Math.max(_m[k],W[k])},40)}")
     def tool(name,i,a,c,n,key,kind,pic):
         time.sleep(4); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; r=E('[_a.join(),_m]'); im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
         ok(kind in r[0].split(',') and r[1][key]>.5,name); time.sleep(4); ok(E('W.'+key)==0,'and it goes away')
     slide('exp',.6,0); slide('foc',2.6,1)
-    tool('peaking comes up by itself when the focus moves','foc',1,3.2,18,'pk','focus','03_focus'); slide('foc',3.2,1)
-    tool('false color comes up by itself when the exposure moves','exp',0,-1.4,24,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
+    tool('peaking comes up by itself when the focus moves','foc',1,3.2,1.2,'pk','focus','03_focus'); slide('foc',3.2,1)
+    tool('false color comes up by itself when the exposure moves','exp',0,-1.4,1.2,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
-    E('go(2)'); adb('shell','input','keyevent','25'); time.sleep(1.8); ok(E('rolling'),'the volume key starts a take'); shot('06_rolling'); adb('shell','input','keyevent','25'); time.sleep(.6); ok(not E('rolling'),'and stops it'); shot('07_take')
+    E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling'),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
     adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); time.sleep(3); ok(E('shoot&&shoot.project')=='Café promo','a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
