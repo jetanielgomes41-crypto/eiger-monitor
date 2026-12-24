@@ -63,6 +63,11 @@ if True:
             time.sleep(.2)
         return False
     E("window._a=[];window._m={pk:0,fc:0};{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_a.push(d.k);return o(n,d)};setInterval(()=>{for(const k in _m)_m[k]=Math.max(_m[k],W[k])},40)}")
+    for _ in range(40):      # the simulated phone is very slow at first
+        f=float(E('EM.info()').split('shown ')[1].split(' fps')[0])
+        if f>2.5: break
+        time.sleep(5)
+    print('speed',f)
     def tool(name,i,a,c,n,key,kind,pic):
         time.sleep(4); E('_a=[];_m={pk:0,fc:0}'); slide(i,a,c,n); mid=E('EM.info()').split(chr(10))[1:3]; r=E('[_a.join(),_m]'); im=shot(pic); time.sleep(.6); r=E('[_a.join(),_m]'); print(r,mid)
         ok(kind in r[0].split(',') and r[1][key]>.5,name); time.sleep(4); ok(E('W.'+key)==0,'and it goes away')
@@ -119,8 +124,8 @@ if True:
     E("start();monitor()"); ok(until('src.rec===true'),'ready for a test take'); E('_s=null;recOn()'); time.sleep(4); E('recOff()'); until0(E,'_s!==null'); time.sleep(1); shot('12i_take'); n1=ls2("'Movies/Eiger Monitor'").count('.mp4'); E("document.getElementById('deltk').click()"); time.sleep(.5); shot('12j_ask'); E("document.getElementById('asky').click()"); time.sleep(2); n2=ls2("'Movies/Eiger Monitor'").count('.mp4'); print('movies',n1,n2); ok(n1-n2==1,'a deleted take is gone from the phone'); ok(E("mode==='mon'"),'and the monitor is back')
     # double tap and slide with real touches, and settings from the monitor
     E("window._f=[];{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_f.push([Math.round(performance.now()),d.k,!!d.keep]);return o(n,d)}}")
-    P=E("(()=>{const r=document.getElementById('pic').getBoundingClientRect(),k=devicePixelRatio;return [r.x*k,r.y*k,r.width*k,r.height*k]})()"); X=int(P[0]+P[2]*.4); Y=int(P[1]+P[3]*.35); f0=E("+document.getElementById('foc').value")
-    adb('shell',f'input tap {X} {Y} & sleep 0.05; input swipe {X} {Y} {int(X+P[2]*.25)} {Y} 900'); time.sleep(1); f1=E("+document.getElementById('foc').value"); print('slide',f0,f1); shot('12_slide'); print('ok   double tap and slide pulls the focus' if f1!=f0 else 'NOT PROVEN double tap and slide, the emulator was too slow for a double tap')
+    PR=E("(()=>{const r=document.getElementById('pic').getBoundingClientRect(),k=devicePixelRatio;return [r.x*k,r.y*k,r.width*k,r.height*k]})()"); X=int(PR[0]+PR[2]*.4); Y=int(PR[1]+PR[3]*.35); f0=E("+document.getElementById('foc').value")
+    adb('shell',f'input tap {X} {Y} & sleep 0.05; input swipe {X} {Y} {int(X+PR[2]*.25)} {Y} 900'); time.sleep(1); f1=E("+document.getElementById('foc').value"); print('slide',f0,f1); shot('12_slide'); print('ok   double tap and slide pulls the focus' if f1!=f0 else 'NOT PROVEN double tap and slide, the emulator was too slow for a double tap')
     E("document.getElementById('foc').value=0.5;document.getElementById('foc').oninput()"); time.sleep(3); E("_f=[];window._t=performance.now();window._n=0;window._lo=1;window._g=setInterval(()=>{const u=(performance.now()-_t)/8000,e=document.getElementById('foc');if(u>=1){clearInterval(_g);return}e.value=.5+3*u;EM.sample(+e.value,+document.getElementById('exp').value);if(u>.25)_lo=Math.min(_lo,W.pk)},60)"); time.sleep(9); print('8 s pull, signs',E('_f.length'),'first',E('_f.length?_f[0][0]-_t:-1'),'lowest peaking',E('_lo')); ok(E('_lo')>0,'peaking holds through an 8 s pull')
     E("document.getElementById('cog').click()"); time.sleep(1); shot('12_settings'); ok(E("mode==='sett'"),'settings from the monitor'); E("document.getElementById('sback').click()"); ok(E("mode==='mon'"),'and back')
     k0=E('JSON.parse(EM.shoots()).length'); E("start();document.querySelector('[data-del]').click();document.getElementById('asky').click()"); time.sleep(1); ok(E('JSON.parse(EM.shoots()).length')==k0-1,'a shoot can be deleted'); shot('12k_start')
