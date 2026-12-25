@@ -1,0 +1,137 @@
+Starting: Intent { cmp=com.eigervisuals.monitor/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.eigervisuals.monitor/.MainActivity
+TotalTime: 5153
+WaitTime: 5198
+Complete
+
+ok   the app is running
+[{'description': '{"attached":true,"empty":false,"height":540,"never_attached":false,"screenX":0,"screenY":0,"visible":true,"width":1200}', 'devtoolsFrontendUrl': 'https://chrome-devtools-frontend.appspot.com/serve_internal_file/@2d54072eb2f350d37f3f304c4ba0fafcddbd7e82/inspector.html?ws=localhost:9222/devtools/page/31C5B67C060C179F3AAB3163755A696D', 'id': '31C5B67C060C179F3AAB3163755A696D', 'title': 'Eiger Monitor', 'type': 'page', 'url': 'https://app.local/ui/index.html', 'webSocketDebuggerUrl': 'ws://localhost:9222/devtools/page/31C5B67C060C179F3AAB3163755A696D'}]
+Eiger Monitor 1.6.0, Google sdk_gphone64_x86_64, Android 14
+Picture: practice, shown 8.6 fps
+Picture size 1280 x 720, noise 0.6/1.9/2.0, sharp from 0.52
+Clip 0.709, change 0/0, movement 0.0, detail 0.00
+Turn 0.00, 0.00, 0.00
+Camera controls 0
+Graphics: Android Emulator OpenGL ES Translator (Google SwiftShader)
+ok   the engine reports no error
+size [915, 412, 1.3125]
+ok   the picture opens by itself, no shoot asked
+ok   a picture is on the screen
+speed 6.8
+['focus,focus,focus,focus,focus,focus,focus,focus,focus', {'pk': 1, 'fc': 0}] ['Picture: practice, shown 8.3 fps', 'Picture size 1280 x 720, noise 0.4/1.4/2.1, sharp from 0.52']
+ok   peaking comes up by itself when the focus moves
+ok   and it goes away
+['exposure,exposure,exposure,exposure,exposure,exposure,exposure,exposure,exposure,exposure', {'pk': 0, 'fc': 1}] ['Picture: practice, shown 7.9 fps', 'Picture size 1280 x 720, noise 0.6/1.4/2.1, sharp from 0.52']
+ok   false color comes up by itself when the exposure moves
+ok   and it goes away
+ok   the volume key starts a take
+ok   and stops it
+ok   a shoot arrives over the network
+ok   and opens ready
+ok   the shoot ends by itself after the last shot
+ok   stills are saved, the reel one vertical
+mode wrap
+ok   the results go back
+['wrap.json', 'markers.edl', 'report.pdf', 'stills/a_1.jpg', 'stills/b_1.jpg']
+ok   with report, markers and stills
+TITLE: Café promo
+FCM: NON-DROP FRAME
+
+001  001      V     C        18:54:17:00 18:54:17:01 18:54:17:00 18:54:17:01
+ |C:ResolveColorGreen |M:Cup, close-up take 1 GOOD |D:50
+
+002  001      V     C        18:54:22:03 18:54:22:04 18:54:22:03 18:54:22:04
+ |C:ResolveColorGreen |M:Reel take 1 GOOD |D:48
+
+
+Eiger Monitor 1.6.0, Google sdk_gphone64_x86_64, Android 14
+Picture: practice, shown 7.9 fps
+Picture size 1280 x 720, noise 0.6/1.8/2.0, sharp from 0.52
+Clip 0.709, change 0/0, movement 0.5, detail 0.03
+Turn 0.99, 0.34, 0.35
+Camera controls 0
+Graphics: Android Emulator OpenGL ES Translator (Google SwiftShader)
+ok   the phone will record
+where Phone
+ok   the take is finished
+sound info Eiger Monitor 1.6.0, Google sdk_gphone64_x86_64, Android 14
+Picture: practice, shown 7.4 fps
+Picture size 1280 x 720, noise 0.6/1.8/2.0, sharp from 0.52
+Clip 0.709, change 0/0, movement 0.5, detail 0.03
+Turn 0.99, 0.34, 0.35
+Camera controls 0
+Graphics: Android Emulator OpenGL ES Translator (Google SwiftShader)
+sound from the phone
+{'ok': True, 'name': 'Interview 2026-12-25 - Shot 1 - take 1.mp4', 'uri': 'content://media/external_primary/video/media/1000000019', 'mute': False, 'mb': 1} ['Picture size 1280 x 720, noise 0.6/1.8/2.0, sharp from 0.52', 'Clip 0.709, change 0/0, movement 0.5, detail 0.03', 'Turn 0.99, 0.34, 0.35', 'Camera controls 0', 'Graphics: Android Emulator OpenGL ES Translator (Google SwiftShader)', 'sound from the phone']
+total 960
+-rwxrwx--- 1 u0_a170 media_rw 971404 2026-12-25 18:54 Interview 2026-12-25 - Shot 1 - take 1.mp4
+
+movie 43 frames (720, 1280, 3) 971404 bytes, sound True seconds 0.0
+ok   the movie opens and has the picture
+ok   and sound
+not found ('Wait',) ['Files on sdk_gphone64_x86_64', 'sdk_gphone64_x86_64', 'Can’t use this folder', 'To protect your privacy, choose another folder', 'CREATE NEW FOLDER', 'Alarms', 'Android', 'Audiobooks', 'DCIM', 'Documents', 'Download', 'Drive', 'Movies', 'Music', 'Notifications', 'Pictures', 'Podcasts', 'Recordings', 'Ringtones', 'USE THIS FOLDER']
+folder Drive Use this folder Allow Drive
+ok   the copy ends
+[{'key': 'content://media/external_primary/video/media/1000000019', 'ok': True, 'moved': False, 'uri': ''}, {'end': True, 'done': 1, 'failed': 0, 'stopped': False, 'move': False, 'error': ''}]
+total 956
+-rw-rw---- 1 u0_a170 media_rw 971404 2026-12-25 18:55 Interview 2026-12-25 - Shot 1 - take 1.mp4
+
+ok   the copy is there, same size
+ok   and still on the phone
+ok   the move ends
+[{'key': 'content://media/external_primary/video/media/1000000019', 'ok': True, 'moved': True, 'uri': 'content://com.android.externalstorage.documents/tree/primary%3ADrive/document/primary%3ADrive%2FInterview%202026-12-25%2FInterview%202026-12-25%20-%20Shot%201%20-%20take%201.mp4'}, {'end': True, 'done': 1, 'failed': 0, 'stopped': False, 'move': True, 'error': ''}]
+ok   the moved take is on the drive, once
+ok   and no longer on the phone
+ok   and the app knows where it is
+ok   ready for a test take
+movies 1 0
+ok   a deleted take is gone from the phone
+ok   and the monitor is back
+slide foc 1 1.38
+ok   a finger on the foc slider changes it
+slide exp 0.4 1.75
+ok   a finger on the exp slider changes it
+ok   and the tool did not change
+8 s pull, signs 24 first 1193.6999999999825 lowest peaking 1
+speed 4.0
+ok   peaking holds through an 8 s pull
+ok   settings from the monitor
+ok   and back
+ok   a shoot can be deleted
+ok   and stops recording practice when set back
+['OverlayDisplayAdapter', 'mCurrentOverlaySetting=1280x720/160', 'mOverlays: size=1', 'Overlay #1:']
+['Window #0 Window{92fd613 u0 ScreenDecorOverlayBottom}:', 'Window #1 Window{6d9d4c u0 ScreenDecorOverlay}:', 'Window #2 Window{8efc964 u0 Overlay #1: 1280x720, 160 dpi}:', 'Window #3 Window{44ffe70 u0 SecondaryHomeHandle0}:', 'Window #4 Window{2739c15 u0 EdgeBackGestureHandler0}:', 'Window #5 Window{bc5053b u0 NavigationBar0}:', 'Window #6 Window{1431131 u0 NotificationShade}:', 'Window #7 Window{db49bf0 u0 StatusBar}:', 'Window #8 Window{cddb2c5 u0 ShellDropTarget}:', 'Window #9 Window{a5f5062 u0 InputMethod}:', 'Window #10 Window{1322fea u0 com.eigervisuals.monitor/com.eigervisuals.monitor.MainActivity}:', 'Window #11 Window{e450f10 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}:', 'Window #12 Window{e6dadc8 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}:', 'Window #13 Window{efa6e41 u0 com.android.systemui.wallpapers.ImageWallpaper}:', 'Window #14 Window{6ae1de6 u0 com.eigervisuals.monitor}:']
+ok   the client screen opens
+ok   it survives leaving and coming back
+ok   a vertical shot is a frame on the whole picture
+ok   a 3:2 camera picture is noticed
+rect [{'w': 618, 'h': 412, 'x': 148.5, 'y': 0}, 915, 412]
+ok   the whole sensor is on the screen
+ok   with the 16:9 frame on it
+columns 198 1001 1200
+ok   the picture reaches its edges
+red 0.99%
+ok   peaking marks edges and not everything
+ok   a 3:2 take is finished
+3:2 movie Reel 2026-12-25 - Shot 1 - take 1.mp4 (720, 1080, 3)
+ok   the recording keeps the whole sensor
+ok   the screen turns with the phone
+ok   the picture fills the vertical phone
+insets {'l': 0, 't': 52, 'r': 0, 'b': 24, 'k': 0} [{'w': 412, 'h': 274.6666666666667, 'x': 0, 'y': 254.57999999999998}, 412, 915]
+ok   a camera on its side is noticed
+turn 3 Turn 0.46, -0.15, 0.85
+ok   and upright again
+ok   the screen stays as it is during a take
+ok   and turns after it
+['topResumedActivity=ActivityRecord{9f450ef u0 com.eigervisuals.monitor/.MainActivity t8}', 'ResumedActivity: ActivityRecord{9f450ef u0 com.eigervisuals.monitor/.MainActivity t8}']
+['      topResumedActivity=ActivityRecord{8f13ad9 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}']
+warming up the home screen True
+['    topResumedActivity=ActivityRecord{9f450ef u0 com.eigervisuals.monitor/.MainActivity t8}']
+swipe 1 False
+swipe 2 False
+swipe 3 False
+the same swipe closes the Settings app of Android: False
+ok   one swipe up closes the app from vertical
+0 problems []

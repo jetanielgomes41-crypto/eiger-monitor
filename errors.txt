@@ -1,0 +1,30 @@
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829682-Interview 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+D/MediaProvider( 1637): Moving /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829682-Interview 2026-12-25 - Shot 1 - take 1.mp4 to /storage/emulated/0/Movies/Eiger Monitor/Interview 2026-12-25 - Shot 1 - take 1.mp4
+D/AndroidRuntime( 6603): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 6603): Using default boot image
+I/AndroidRuntime( 6603): Leaving lock profiling enabled
+D/AndroidRuntime( 6603): Calling main entry com.android.commands.uiautomator.Launcher
+D/AndroidRuntime( 6603): Shutting down VM
+D/AndroidRuntime( 6637): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 6637): Using default boot image
+I/AndroidRuntime( 6637): Leaving lock profiling enabled
+D/AndroidRuntime( 6637): Calling main entry com.android.commands.uiautomator.Launcher
+D/AndroidRuntime( 6637): Shutting down VM
+D/AndroidRuntime( 6673): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 6673): Using default boot image
+I/AndroidRuntime( 6673): Leaving lock profiling enabled
+D/AndroidRuntime( 6673): Calling main entry com.android.commands.uiautomator.Launcher
+D/AndroidRuntime( 6673): Shutting down VM
+D/AndroidRuntime( 6700): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 6700): Using default boot image
+I/AndroidRuntime( 6700): Leaving lock profiling enabled
+D/AndroidRuntime( 6700): Calling main entry com.android.commands.uiautomator.Launcher
+D/AndroidRuntime( 6700): Shutting down VM
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/Interview 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/Interview 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/Interview 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/Interview 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829746-Shoot 2026-12-25 18.55 - Shot 1 - take 1.mp4. Uid: 10192
+D/MediaProvider( 1637): Moving /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829746-Shoot 2026-12-25 18.55 - Shot 1 - take 1.mp4 to /storage/emulated/0/Movies/Eiger Monitor/Shoot 2026-12-25 18.55 - Shot 1 - take 1.mp4
+I/MediaProvider( 1637): Open with lower FS for /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829841-Reel 2026-12-25 - Shot 1 - take 1.mp4. Uid: 10192
+D/MediaProvider( 1637): Moving /storage/emulated/0/Movies/Eiger Monitor/.pending-1798829841-Reel 2026-12-25 - Shot 1 - take 1.mp4 to /storage/emulated/0/Movies/Eiger Monitor/Reel 2026-12-25 - Shot 1 - take 1.mp4
