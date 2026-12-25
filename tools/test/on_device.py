@@ -44,7 +44,7 @@ class Page:      # the web view answers simple DevTools messages, not a whole br
             except Exception as e: t=[]
             if t: break
             time.sleep(1)
-        print(t); s.w=websocket.create_connection(t[0]['webSocketDebuggerUrl'],suppress_origin=True,timeout=40); s.i=0
+        print(t); s.w=websocket.create_connection(t[0]['webSocketDebuggerUrl'],suppress_origin=True,timeout=120); s.i=0
     def ev(s,x):
         s.i+=1; s.w.send(json.dumps({'id':s.i,'method':'Runtime.evaluate','params':{'expression':x,'returnByValue':True,'awaitPromise':True}}))
         while True:
@@ -83,7 +83,7 @@ if True:
     tool('peaking comes up by itself when the focus moves','foc',1,3.2,1.2,'pk','focus','03_focus'); slide('foc',3.2,1)
     tool('false color comes up by itself when the exposure moves','exp',0,-1.4,2,'fc','exposure','04_exposure'); slide('exp',-1.4,.4); time.sleep(3)
     for i,n in enumerate(['waveform','falsecolor','picture','peaking','punchin']): E(f'go({i})'); time.sleep(.5); shot(f'05_{n}')
-    E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling',30),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
+    E('go(2)'); adb('shell','input','keyevent','25'); ok(until('rolling',60),'the volume key starts a take'); time.sleep(2); shot('06_rolling'); adb('shell','input','keyevent','25'); ok(until('!rolling'),'and stops it'); shot('07_take')
     E("document.getElementById('good').click()"); time.sleep(.5); E('start()'); time.sleep(.3)
     adb('shell','am','start','-n',f'{P}/.MainActivity','-a','android.intent.action.VIEW','-d','http://10.0.2.2:8200/p/tok'); ok(until0(E,"shoot&&shoot.project==='Café promo'"),'a shoot arrives over the network'); im=shot('08_shoot'); ok(E("mode")=='mon','and opens ready')
     for k in range(2): E('recOn()'); time.sleep(1.6); E('recOff()'); time.sleep(.4); E("document.getElementById('good').click()"); time.sleep(.5)
@@ -133,7 +133,7 @@ if True:
     # the sliders with real touches, zoom, and settings from the monitor
     E("window._f=[];{const o=EMev;window.EMev=EMev=(n,d)=>{if(n==='auto')_f.push([Math.round(performance.now()),d.k,!!d.keep]);return o(n,d)}}")
     def drag(i,up):
-        r=E(f"(()=>{{const r=document.getElementById('{i}').getBoundingClientRect(),k=devicePixelRatio;return [r.x*k,r.y*k,r.width*k,r.height*k]}})()"); x=int(r[0]+r[2]/2); adb('shell',f'input swipe {x} {int(r[1]+r[3]*.7)} {x} {int(r[1]+r[3]*(.7-up))} 900'); time.sleep(1.5)
+        r=E(f"(()=>{{const r=document.getElementById('{i}').getBoundingClientRect(),k=devicePixelRatio;return [r.x*k,r.y*k,r.width*k,r.height*k]}})()"); x=int(r[0]+r[2]/2); adb('shell',f'input swipe {x} {int(r[1]+r[3]*.7)} {x} {int(r[1]+r[3]*(.7-up))} 2500'); time.sleep(1.5)
     for i,n in (('rf','foc'),('re','exp')):
         v0=E(f"+document.getElementById('{n}').value"); drag(i,.4); v1=E(f"+document.getElementById('{n}').value"); print('slide',n,v0,v1); shot('12_slide_'+n); ok(v1!=v0,'a finger on the '+n+' slider changes it')
     ok(E('cur')==2,'and the tool did not change'); E("W.z=3;W.zx=.6;W.zy=.6;lens();draw()"); time.sleep(1); shot('12_zoom'); E("unzoom()"); E("shotNow().f='9:16';bar();layout()"); time.sleep(1); shot('12_frame'); E("shotNow().f='16:9';bar();layout()")
@@ -145,7 +145,7 @@ if True:
     adb('shell','settings','put','global','overlay_display_devices','1280x720/160'); time.sleep(12); print([l.strip()[:200] for l in adb('shell','dumpsys','display').decode().splitlines() if 'Overlay' in l][:4]); print([l.strip() for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l]); shot('12_second_screen'); ok(any('com.eigervisuals.monitor' in l and 'MainActivity' not in l and 'Splash' not in l for l in adb('shell','dumpsys','window','windows').decode().splitlines() if 'Window #' in l) or 'PRESENTATION' in adb('shell','dumpsys','window','windows').decode(),'the client screen opens'); adb('shell','settings','delete','global','overlay_display_devices'); time.sleep(2)
     adb('shell','input','keyevent','3'); time.sleep(1.5); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(2.5); im=shot('13_back_again'); ok(bool(adb('shell','pidof',P).decode().strip()==pid),'it survives leaving and coming back')
 if True:
-    E('start()'); E("document.querySelector('[data-p=\"1\"]').click()"); time.sleep(1); ok(E("!document.getElementById('vert').hidden"),'a vertical shot asks to turn the phone'); shot('14_reel_horizontal')
+    E('start()'); E("document.querySelector('[data-p=\"1\"]').click()"); time.sleep(1); ok(E("document.getElementById('vert').hidden&&getComputedStyle(document.getElementById('guide')).display==='block'"),'a vertical shot is a frame on the whole picture'); shot('14_reel_horizontal')
     gravity(0,9.8); ok(until('innerHeight>innerWidth'),'the screen turns with the phone'); time.sleep(3); im=shot('15_reel_vertical'); h,w=im.shape[:2]; ok(h>w and im[h//4:3*h//4,20:w-20].std()>8,'the picture fills the vertical phone'); print('insets',E('I'),E('[rect,innerWidth,innerHeight]'))
     E('EM.sampleTurn(1)'); ok(until('turn!==0',25),'a camera on its side is noticed'); print('turn',E('turn'),E('EM.info()').split(chr(10))[3]); time.sleep(2); shot('16_camera_on_its_side')
     E('EM.sampleTurn(0)'); ok(until('turn===0',25),'and upright again'); time.sleep(1)

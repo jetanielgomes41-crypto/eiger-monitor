@@ -95,7 +95,7 @@ const pullTo=far=>{const v=sl.k?Math.round(far/24):far/railH*(S.flip?-1:1);if(sl
 const pullEnd=()=>{if(!sl)return;const o=sl;sl=null;if(o.q)cancelAnimationFrame(o.q);if(!src.sample)EM.slide(o.k,o.v,2,'');pop(o.k?'fc':'pk','');clearTimeout(dialT);dialT=setTimeout(()=>$('dial').hidden=true,1100)};
 [$('rf'),$('re')].forEach((e,k)=>{let g=null,at=0;e.onpointerdown=x=>{x.preventDefault();x.stopPropagation();if(g||sl||mode!=='mon')return;poke();try{e.setPointerCapture(x.pointerId)}catch{}g={id:x.pointerId,y:x.clientY,t:x.timeStamp,m:0,far:0,go:false};e.classList.add('on')};
  e.onpointermove=x=>{if(!g||x.pointerId!==g.id)return;const d=g.y-x.clientY,ms=Math.max(1,x.timeStamp-g.t);if(!d)return;g.y=x.clientY;g.t=x.timeStamp;g.m+=Math.abs(d);if(!g.go){if(g.m<4)return;g.go=true;pull(k);railOff[k]=!sl;e.classList.toggle('no',!sl)}if(!sl||sl.k!==k)return;const v=Math.abs(d)/ms;g.far+=d*(k?1:Math.min(1.5,.35+v*1.3));at-=d;e.style.setProperty('--at',at%12+'px');pullTo(g.far)};
- e.onpointerup=e.onpointercancel=x=>{if(!g||x.pointerId!==g.id)return;const went=g.go;g=null;e.classList.remove('on');if(went){if(sl&&sl.k===k)pullEnd()}else say(T('Slide up or down'))}});
+ e.onpointerup=e.onpointercancel=x=>{if(!g||x.pointerId!==g.id)return;if(x.type==='pointerup')e.onpointermove(x);const went=g.go;g=null;e.classList.remove('on');if(went){if(sl&&sl.k===k)pullEnd()}else say(T('Slide up or down'))}});
 /* when the picture comes in but the phone cannot change anything, one line says so and explains */
 const control=()=>{const none=src.on&&!src.sample&&!can(0)&&!can(1);clearTimeout(ctlT);$('ctl').hidden=!none;if(none)ctlT=setTimeout(()=>$('ctl').hidden=true,12000)};
 $('ctl').onclick=()=>{$('ctl').hidden=true;const r=EM.reason();if(r)tellWhy(r,true)};
