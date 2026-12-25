@@ -72,7 +72,7 @@ final class Engine implements Uvc.Cb {
     /** returns only when the surface is no longer used, as Android demands */
     void gone(int i) { final Object l = new Object(); final boolean[] done = {false}; h.post(() -> { try { drop(i); } finally { synchronized (l) { done[0] = true; l.notifyAll(); } } }); synchronized (l) { long end = SystemClock.uptimeMillis() + 1000; while (!done[0] && SystemClock.uptimeMillis() < end) try { l.wait(100); } catch (InterruptedException e) { return; } } }
     private void drop(int i) { if (win[i] != null) { EGL14.eglMakeCurrent(dpy, pb, pb, egl); EGL14.eglDestroySurface(dpy, win[i]); win[i] = null; } }
-    void view(float a, float b, float p, float d, float fc, float pk, float zx, float zy) { h.removeCallbacks(redraw); this.a = a; this.b = b; this.p = p; this.d = d; this.fc = fc; this.pk = pk; this.zx = zx; this.zy = zy; h.post(redraw); }
+    void view(float a, float b, float p, float d, float fc, float pk, float zx, float zy) { h.removeCallbacks(redraw); boolean fade = this.a == a && this.b == b && this.p == p && this.zx == zx && this.zy == zy; this.a = a; this.b = b; this.p = p; this.d = d; this.fc = fc; this.pk = pk; this.zx = zx; this.zy = zy; if (!fade || SystemClock.uptimeMillis() - lastFrame > 90) h.post(redraw); }      // a tool that fades in is drawn with the next picture, which is already on its way
     private final Runnable redraw = () -> { try { draw(); } catch (Throwable t) { err = String.valueOf(t); } };
     static float[] map(int turn, float cw, float ch) { switch (turn & 3) { case 1: return new float[]{0, ch, -cw, 0}; case 2: return new float[]{-cw, 0, 0, -ch}; case 3: return new float[]{0, -ch, cw, 0}; default: return new float[]{cw, 0, 0, ch}; } }
     void frame(float x, float y, float w, float hh, boolean tall, int turn, float cw, float ch, float fw, float fh, float aspect) { post(() -> { rx = x; ry = y; rw = w; rh = hh; this.tall = tall; turnNow = turn & 3; m = map(turn, cw, ch); mc = map(turn, fw, fh); still = aspect; draw(); }); }
@@ -148,9 +148,10 @@ final class Engine implements Uvc.Cb {
     /** Values outside 16..235 mean the camera sends the full range. */
     private void rangeCheck(ByteBuffer d, int len) { if (!"auto".equals(range)) { full = "full".equals(range); return; } int off = now.code == 3 ? 1 : 0, n = 0, o = 0, lim = now.code == 1 ? W * H : len; for (int i = off; i < lim; i += 1998) { int y = d.get(i) & 255; n++; if (y < 13 || y > 239) o++; } if (o > n / 60) { if (++fullHits >= 3 && !full) { full = true; sense.reset(); turns.reset(); } } else fullHits = Math.max(0, fullHits - 1); }
 
+    private volatile long lastFrame;
     /* ---------- after every new picture ---------- */
     private void frameDone() {
-        long t = SystemClock.uptimeMillis(); if (frames++ == 0) t0 = t; if (t - t0 >= 1000) { fps = (frames - 1) * 1000f / (t - t0); frames = 0; }
+        long t = SystemClock.uptimeMillis(); lastFrame = t; if (frames++ == 0) t0 = t; if (t - t0 >= 1000) { fps = (frames - 1) * 1000f / (t - t0); frames = 0; }
         if (t - lastStat >= 30) { lastStat = t;
             if (statReady) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); stats.position(0); GLES20.glReadPixels(0, 0, 160, 90, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, stats); stats.position(0); stats.get(stB); int k = sense.push(stB, t); if (k != 0 && senseOn && (k != lastAuto || t - autoAt > 150)) { lastAuto = k; autoAt = t; out.auto(k); } int q = turns.push(stB, t); if (q != 0) out.turned(q); if (pillar != turns.pillar) { pillar = turns.pillar; out.shape(pillar); } }
             GLES20.glUseProgram(pStat); bind(0, logT); GLES20.glUniform1i(u(pStat, "T"), 0); GLES20.glUniform2f(u(pStat, "px"), 1f / W, 1f / H); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stF0); GLES20.glViewport(0, 0, 160, 90); GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3); statReady = true; }
