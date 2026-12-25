@@ -8,5 +8,6 @@ void main(){
   vec3 l=mix(texture(A,v).rgb,texture(B,v).rgb,m);
   vec3 x=clamp((pow(vec3(10.),(l-.384316)/.245281)-.064829)/5.555556,0.,60.)*g;
   x=min(x,vec3(4.07));
-  o=vec4(mix(8.799461*x+.092864,.245281*log(5.555556*x+.064829)/2.302585+.384316,step(.000889,x)),1);
+  float b=dot(x,vec3(.2126,.7152,.0722))*.82; b=pow(clamp((b*(2.51*b+.03))/(b*(2.43*b+.59)+.14),0.,1.),.4545);      // brightness on the screen, for peaking
+  o=vec4(mix(8.799461*x+.092864,.245281*log(5.555556*x+.064829)/2.302585+.384316,step(.000889,x)),b);
 }

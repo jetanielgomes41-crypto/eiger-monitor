@@ -34,8 +34,6 @@ vec3 tone(vec3 c){
   return pow(t,vec3(.4545));
 }
 vec3 look(vec3 c){ return lutN>1. ? texture(L,clamp(c,0.,1.)*(lutN-1.)/lutN+.5/lutN).rgb : tone(c); }
-// display brightness for peaking, from the brightness alone, which is several times less work than the full colour
-float Y(vec2 u){ float l=dot(texture(T,u).rgb,vec3(.2126,.7152,.0722)); if(curve>5) return l; float a=max(dec(l),0.)*.82; return pow(clamp((a*(2.51*a+.03))/(a*(2.43*a+.59)+.14),0.,1.),.4545); }
 vec3 fcol(vec3 c){
   float s=log2(max(dot(lin(c),vec3(.2126,.7152,.0722)),1e-5)/.18);
   vec3 k=vec3(58,30,96);
@@ -46,13 +44,11 @@ vec3 fcol(vec3 c){
 }
 // Sharp or only contrasty? The brightness step over one pixel is compared with the step over three. On a sharp edge they are alike, on a soft one the wide step is far larger, however strong the contrast is.
 float peak(vec2 u){
-  vec2 e=px*max(1.,.0008/px.x); vec2 a=vec2(0),b=vec2(0);
-  for(int i=-1;i<2;i++){ float w=i==0?.5:.25, t=float(i);
-    a+=w*vec2(Y(u+vec2(e.x,t*e.y))-Y(u+vec2(-e.x,t*e.y)), Y(u+vec2(t*e.x,e.y))-Y(u+vec2(t*e.x,-e.y))); }
-  float n=length(a); if(n<.03) return 0.;      // most of a picture is flat
-  for(int i=-1;i<2;i++){ float w=i==0?.5:.25, t=float(i);
-    b+=w*vec2(Y(u+vec2(3.*e.x,t*e.y))-Y(u+vec2(-3.*e.x,t*e.y)), Y(u+vec2(t*e.x,3.*e.y))-Y(u+vec2(t*e.x,-3.*e.y))); }
-  return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(length(b),n*.6+1e-4));
+  vec2 e=px*max(1.,.0008/px.x), a=vec2(0), b=vec2(0);
+  for(int i=-1;i<2;i++){ float w=i==0?.5:.25; vec2 x=vec2(e.x,0), y=vec2(0,e.y), r=u+float(i)*y, c=u+float(i)*x;      // the alpha of T holds the display brightness, see in.frag
+    a+=w*vec2(texture(T,r+x).a-texture(T,r-x).a, texture(T,c+y).a-texture(T,c-y).a);
+    b+=w*vec2(texture(T,r+3.*x).a-texture(T,r-3.*x).a, texture(T,c+3.*y).a-texture(T,c-3.*y).a); }
+  float n=length(a); return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(length(b),n*.6+.0001));
 }
 void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;

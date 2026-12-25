@@ -107,7 +107,7 @@ final class Engine implements Uvc.Cb {
         BitmapFactory.Options o = new BitmapFactory.Options(); o.inMutable = true; o.inBitmap = bmp; Bitmap m; try { m = BitmapFactory.decodeByteArray(d, 0, len, o); } catch (IllegalArgumentException e) { bmp = null; o.inBitmap = null; m = BitmapFactory.decodeByteArray(d, 0, len, o); }
         if (m == null) return false; bmp = m; int w = m.getWidth(), hh = m.getHeight(), cw = Math.max(w, Math.round(hh * 16 / 9f)), chh = Math.round(cw * 9 / 16f);
         if (own && (now == null || W != cw || H != chh)) { size(cw, chh); now = new Formats.F("USB", 2, w, hh, 30); } if (own) { bw = w; bh = hh; }
-        bind(0, texA); GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, m, 0); fmt = 2; full = !"limited".equals(range); GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W); GLES20.glUniform1i(u(pIn, "fmt"), fmt); GLES20.glUniform1f(u(pIn, "full"), full ? 1 : 0); return true;
+        bind(0, texA); GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, m, 0); fmt = 2; full = !"limited".equals(range); GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W); GLES20.glUniform1i(u(pIn, "curve"), realCurve); GLES20.glUniform1i(u(pIn, "fmt"), fmt); GLES20.glUniform1f(u(pIn, "full"), full ? 1 : 0); return true;
     }
     private int bw, bh;
     void curve(String k, String r) { post(() -> { range = r == null ? "auto" : r; full = "full".equals(range) || ("auto".equals(range) && full); fullHits = seen = 0; int[] m; switch (k == null ? "" : k) { case "flog2": m = new int[]{0, 1}; break; case "flog": m = new int[]{1, 1}; break; case "slog3": m = new int[]{2, 2}; break; case "clog3": m = new int[]{3, 3}; break; case "vlog": m = new int[]{4, 4}; break; case "nlog": m = new int[]{5, 1}; break; case "rec709": m = new int[]{6, 5}; break; default: m = new int[]{0, 0}; } realCurve = m[0]; realGam = GAM[m[1]]; sense.reset(); turns.reset(); draw(); }); }
@@ -134,7 +134,7 @@ final class Engine implements Uvc.Cb {
     private final Runnable newFrame = () -> { try { grab(); } catch (Throwable t) { err = String.valueOf(t); } };
     private void grab() {
         if (uvc == 0 || now == null) return; long r = Uvc.take(uvc); if (r < 0) return; ByteBuffer d = bufs[(int) (r & 3)]; int len = (int) (r >> 2); d.position(0); boolean first = !haveFrame;
-        GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W);
+        GLES20.glUseProgram(pIn); GLES20.glUniform1i(u(pIn, "T"), 0); GLES20.glUniform1i(u(pIn, "U"), 1); GLES20.glUniform1f(u(pIn, "W"), W); GLES20.glUniform1i(u(pIn, "curve"), realCurve);
         if (now.code == 2) {
             if (jpg == null || jpg.length < len) jpg = new byte[len + 65536]; d.get(jpg, 0, len); if (!jpeg(jpg, len, false)) return;
         } else {
