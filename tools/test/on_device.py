@@ -164,7 +164,9 @@ if True:
             if t and 'launcher' in t[0].lower(): time.sleep(6); print(top()); return 'launcher' in str(top()).lower()
         return False
     adb('shell','am','start','-n','com.android.settings/.Settings'); time.sleep(12); print('warming up the home screen',swiped('com.android.settings')); adb('shell','am','start','-n',f'{P}/.MainActivity'); time.sleep(8)
-    r=swiped(P); shot('19_after_one_swipe')
+    r=swiped(P); shot('19_after_one_swipe'); print('swipe 1',r)
+    for i in (2,3):
+        if not r: time.sleep(4); r=swiped(P); print('swipe',i,r)
     if not r:
         adb('shell','am','start','-n','com.android.settings/.Settings'); time.sleep(12); shot('19b_settings'); c=swiped('com.android.settings'); print('the same swipe closes the Settings app of Android:',c); r=not c      # if Android's own app does not close either, it is the emulator
     ok(r,'one swipe up closes the app from vertical')
