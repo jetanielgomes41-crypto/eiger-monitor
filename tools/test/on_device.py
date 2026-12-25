@@ -8,7 +8,7 @@ def adb(*a):
     except subprocess.TimeoutExpired: print('NO ANSWER in 90 s:',' '.join(a)[:90],flush=True); return b''
     if time.time()-t>20: print('slow',round(time.time()-t),'s:',' '.join(a)[:90],flush=True)
     return r
-def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1) if b else np.zeros((1080,2400,3),'u1')
+def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1) if b else np.zeros((540,1200,3),'u1')
 def until0(E,x,sec=20):
     for _ in range(sec*4):
         if E(x): return True
@@ -118,7 +118,7 @@ if True:
         print('not found',words,re.findall(r'text="([^"]+)"',x)[:40]); return None
     ls2=lambda d: adb('shell',f'cd /sdcard/{d} && ls -l').decode()
     adb('shell','mkdir','-p','/sdcard/Drive'); adb('shell','settings','put','system','accelerometer_rotation','0'); adb('shell','settings','put','system','user_rotation','0'); E('EM.pickDrive()'); time.sleep(10); shot('12e_picker'); 
-    adb('shell','input','swipe','500','1500','500','800','600'); time.sleep(2); shot('12e2_scrolled')
+    adb('shell','input','swipe','250','750','250','400','600'); time.sleep(2); shot('12e2_scrolled')
     tap('Wait',sec=1)
     p1=tap('Drive','Show roots','Android SDK built.*','sdk_g.*',sec=15)
     if p1!='Drive': tap('Drive',sec=10)
