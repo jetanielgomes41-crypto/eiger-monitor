@@ -2,8 +2,13 @@ import subprocess, time, json, zipfile, io, threading, http.server, sys, re
 import numpy as np, cv2
 import urllib.request, websocket
 P='com.eigervisuals.monitor'; bad=[]; got={}
-def adb(*a): return subprocess.run(['adb',*a],capture_output=True).stdout
-def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1)
+def adb(*a):
+    t=time.time()
+    try: r=subprocess.run(['adb',*a],capture_output=True,timeout=90).stdout
+    except subprocess.TimeoutExpired: print('NO ANSWER in 90 s:',' '.join(a)[:90],flush=True); return b''
+    if time.time()-t>20: print('slow',round(time.time()-t),'s:',' '.join(a)[:90],flush=True)
+    return r
+def shot(n): b=adb('exec-out','screencap','-p'); open(f'shots/{n}.png','wb').write(b); return cv2.imdecode(np.frombuffer(b,'u1'),1) if b else np.zeros((1080,2400,3),'u1')
 def until0(E,x,sec=20):
     for _ in range(sec*4):
         if E(x): return True
