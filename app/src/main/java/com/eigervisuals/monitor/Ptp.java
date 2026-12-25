@@ -152,7 +152,7 @@ final class Ptp extends Thread {
     }
 
     /* ---------- the live picture ---------- */
-    private void startLive() throws IOException { try { set16(0xD174, 1); } catch (Code ignored) { } for (int i = 0; ; i++) { liveTx = tx; try { cmd(0x101C, 0, 0); live = true; return; } catch (Code e) { lastErr = "live " + e.getMessage(); if (i == 4) return; pause(100); } } }
+    private void startLive() throws IOException { try { set16(0xD174, 1); } catch (Code ignored) { } try { set16(0xD173, 1); } catch (Code ignored) { } for (int i = 0; ; i++) { liveTx = tx; try { cmd(0x101C, 0, 0); live = true; return; } catch (Code e) { lastErr = "live " + e.getMessage(); if (i == 4) return; pause(100); } } }
     private int misses;
     private boolean frame() throws IOException {
         int h = LIVE; try {

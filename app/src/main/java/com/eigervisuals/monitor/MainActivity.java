@@ -57,7 +57,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     /* ---------- messages to the page ---------- */
     static JSONObject obj(Object... kv) { JSONObject o = new JSONObject(); try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException ignored) { } return o; }
     void ev(String n, JSONObject d) { ui.post(() -> { String s = "EMev(" + JSONObject.quote(n) + "," + d.toString().replace("\u2028", " ").replace("\u2029", " ") + ")"; if (!ready) queue.add(s); else web.evaluateJavascript(s, null); }); }
-    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && lensHere(), "lens", lensHere() && eng.canSlide(0), "expo", lensHere() && eng.canSlide(1), "direct", ownCam || usbPicture); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
+    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && lensHere(), "lens", lensHere() && eng.canSlide(0), "expo", lensHere() && eng.canSlide(1), "direct", ownCam || usbPicture); try { o.put("a", eng.shape()).put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
     private long free() { try { return new StatFs(Environment.getExternalStorageDirectory().getPath()).getAvailableBytes(); } catch (Exception e) { return Long.MAX_VALUE / 2; } }
     /** Automatic: the phone records when the picture comes straight from a camera that cannot be told to record. */
     private boolean phoneRec() { String r = set.optString("rec"); if (r.equals("on")) return true; if (r.equals("off") || practice) return false; Ptp p = ptp; return live && (ownCam || (usbPicture && (p == null || !p.movie))); }
@@ -157,7 +157,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public void sample(double f, double e) { eng.sampleSet((float) f, (float) e); }
         @JavascriptInterface public void practice(boolean on) { ui.post(() -> { if (capDev != null) return; practice = on; eng.practice(on); ev("source", source()); }); }
         @JavascriptInterface public void frame(double x, double y, double w, double h, boolean tall, int turn, double cw, double ch, double fw, double fh, double a) { eng.frame((float) x, (float) y, (float) w, (float) h, tall, turn, (float) cw, (float) ch, (float) fw, (float) fh, (float) a); }
-        @JavascriptInterface public void sampleTurn(int r) { eng.sampleTurn = r; }
+        @JavascriptInterface public void sampleTurn(int r) { if (r == 9) { eng.sampleSize(1080, 720); ui.postDelayed(() -> ev("source", source()), 600); } else eng.sampleTurn = r; }
         @JavascriptInterface public void mode(String m) { mode = m; ui.post(() -> bars()); eng.senseOn = "mon".equals(m); if (!"wrap".equals(m)) sendId = null; }
         @JavascriptInterface public String shoots() { try { return shoots.list(); } catch (JSONException e) { return "[]"; } }
         @JavascriptInterface public String load(String id) { return shoots.load(id); }

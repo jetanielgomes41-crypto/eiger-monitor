@@ -5,19 +5,20 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'
 const TOOLS=['Waveform','False color','Picture','Peaking','Punch-in'];
 const CURVES=[['flog2c','Fujifilm F-Log2 C'],['flog2','Fujifilm F-Log2'],['flog','Fujifilm F-Log'],['slog3','Sony S-Log3 (S-Gamut3.Cine)'],['clog3','Canon C-Log3 (Cinema Gamut)'],['vlog','Panasonic V-Log'],['nlog','Nikon N-Log'],['rec709','No log, normal picture']];
 const logName=k=>k==='rec709'?T('No log'):(CURVES.find(c=>c[0]===k)||CURVES[0])[1].replace(/^\w+ /,'').replace(/ \(.*/,'');
-let ST=JSON.parse(EM.state()),S=ST.settings,shoot=null,mode='',client=false;
+let ST=JSON.parse(EM.state()),S=Object.assign(ST.settings,{fill:false}),shoot=null,mode='',client=false;
 let src=ST.source||{on:false},cam=ST.camera||{on:false};
 /* ---------- picture ---------- */
 let rect={x:0,y:0,w:1,h:1};
 const W={a:2,b:2,p:0,d:1,fc:0,pk:0,zx:.5,zy:.5,z:1};let gq=0;
-const SHARP={strict:.56,normal:.47,loose:.4};
-const draw=()=>{if(!gq)gq=requestAnimationFrame(()=>{gq=0;EM.gl(W.a,W.b,W.p,W.d,W.fc,W.pk,W.zx,W.zy,W.z,SHARP[S.peak]||.47)})};
+const SHARP={strict:3,normal:2,loose:1};
+const draw=()=>{if(!gq)gq=requestAnimationFrame(()=>{gq=0;EM.gl(W.a,W.b,W.p,W.d,W.fc,W.pk,W.zx,W.zy,W.z,SHARP[S.peak]||2)})};
 /* The phone and the camera turn separately. "turn" is how many quarters the camera's picture must be turned to stand upright, "pillar" a camera that sends a vertical picture by itself. */
 let turn=0,pillar=false,I=Object.assign({l:0,t:0,r:0,b:0,k:0},ST.insets);
-const RATIO={'9:16':9/16,'4:5':.8,'1:1':1,'16:9':16/9,'2.39':2.39};
+const RATIO={'9:16':9/16,'4:5':.8,'1:1':1,'16:9':16/9,'2.39':2.39,Full:0};
 const tall=()=>innerHeight>innerWidth;
-const whole=()=>turn%2?9/16:16/9;                                               /* the shape of the full upright picture */
-const wanted=()=>{const r=RATIO[(shoot&&shotNow()||{}).f]||16/9;return r>1.7&&(turn%2||pillar)?9/16:r};   /* the shape of the finished shot */
+const whole=()=>{const a=src.a||16/9;return turn%2?1/a:a};                                               /* the shape of the full upright picture */
+const wanted=()=>{const f=(shoot&&shotNow()||{}).f,r=RATIO[f]||16/9;return f==='Full'&&!pillar?whole():r>1.7&&(whole()<1||pillar)?9/16:r};   /* the shape of the finished shot */
+const lab=f=>f==='Full'?T('No frame'):f||'16:9';
 const crop=(A,F)=>F<A?[F/A,1]:[1,A/F];
 const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted(),cut=client||pillar||(!!S.fill&&Math.abs(A-F)>.01),P=cut?F:A,c=cut?crop(A,F):[1,1],f=crop(A,F),b=document.body;b.classList.toggle('v',v);for(const k of'ltrbk')b.style.setProperty('--s'+k,I[k]+'px');
   const top=v?I.t:0,room=v&&!client?I.b+82:v?I.b:0,H=h-top-room,k=Math.min(w/P,H);rect={w:k*P,h:k};rect.x=(w-rect.w)/2;rect.y=v?top+(H-rect.h)*(P>1.2?.42:.5):(h-rect.h)/2;
@@ -25,7 +26,7 @@ const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted()
   const q=$('rec').style;q.right=v?'':Math.max(10,(rect.x-60)/2)+'px';const r2=$('ring2').style,under=h-rect.y-rect.h;r2.bottom=(v&&under>I.b+170?under-76:under+50)+'px';
   document.querySelector('.loc').style.aspectRatio=P;rails(w,h,v,room);EM.frame(rect.x/w,rect.y/h,rect.w/w,rect.h/h,v,turn,c[0],c[1],f[0],f[1],F);guide(A,F,cut);facing()};
 /* what to do with the phone, and the way to correct the picture by hand */
-let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&(turn%2||pillar||S.fill)&&S.turn!=='wide'&&seenVert!==key);$('fit').hidden=!(m&&!client&&!pillar&&Math.abs(whole()-F)>.01);$('fit').textContent=T(S.fill?'Show the whole picture':'Fill with the frame');$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
+let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&(turn%2||pillar||S.fill)&&S.turn!=='wide'&&seenVert!==key);$('frame').hidden=!(m&&!client&&!pillar);$('frame').textContent=shoot?(shotNow().f==='Full'?'':T('Frame')+' ')+lab(shotNow().f):'';$('fit').hidden=!(m&&!client&&!pillar&&Math.abs(whole()-F)>.01);$('fit').textContent=T(S.fill?'Show the whole picture':'Fill with the frame');$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
 const goal={fc:0,pk:0},offT={};let raf=0,ft=0;
 /* up in 30 ms, away in 240 ms, whatever the screen's refresh rate */
 const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/30):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}$('key').classList.toggle('self',W.fc>.3&&cur===2);draw();if(more)raf=requestAnimationFrame(step)};
@@ -78,7 +79,7 @@ const pu=e=>{F2.delete(e.pointerId);if(two){if(!F2.size)two=null;return}if(!s||e
  if(e.timeStamp-tapT<320&&near){tapT=0;$('fbox').hidden=true;if(cur===4)go(2);else if(W.z>1)unzoom();else{const q=spot(e.clientX,e.clientY);W.z=2.5;W.zx=q[0];W.zy=q[1];lens();draw()}}
  else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];focusTap(e.clientX,e.clientY)}};
 addEventListener('pointerdown',pd);addEventListener('pointermove',pm);addEventListener('pointerup',pu);addEventListener('pointercancel',pu);addEventListener('contextmenu',e=>e.preventDefault());
-$('zl').onclick=unzoom;$('fit').onclick=()=>{S.fill=!S.fill;EM.settings(JSON.stringify(S));W.z=1;lens();layout();poke()};
+$('zl').onclick=unzoom;$('frame').onclick=()=>{const k=Object.keys(RATIO),x=shotNow();x.f=S.f=k[(k.indexOf(x.f||'16:9')+1)%k.length];EM.settings(JSON.stringify(S));save();W.z=1;lens();bar();layout();poke();if(x.f!=='Full'&&Math.abs(whole()-wanted())<.01)toast(T('The camera sends exactly this frame, so there is nothing outside it.'))};$('fit').onclick=()=>{S.fill=!S.fill;EM.settings(JSON.stringify(S));W.z=1;lens();layout();poke()};
 /* ---------- touch to focus ---------- */
 let fT,aft,whyT=0;
 const tellWhy=(r,now)=>{if(r==='ask'){useFuji();return}const n=performance.now();if(!now&&n-whyT<15000)return;whyT=n;toast(T(r),7000)};
@@ -189,7 +190,7 @@ $('good').onclick=()=>{const x=shotNow(),k=x.takes[x.takes.length-1];if(k)k.good
 const pick=n=>{const was=shotNow().fps;shoot.i=n;const x=shotNow();if(!camFps)camFps=was;save();enter(x.n)};
 /* ---------- shotlist ---------- */
 const real=()=>shoot.shots.filter(x=>!(shoot.open&&!x.takes.length));
-const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('finish').textContent=T(shoot.free&&!anyTake()?'Start screen':'Finish shoot');$('fmt').hidden=$('fmtn').hidden=!shoot.open;$('fmtn').textContent=T('Only a guide on the screen. The recording always keeps the whole picture.');$('fmt').innerHTML=Object.keys(RATIO).map(k=>`<button data-f="${k}" class="${k===shotNow().f?'on':''}">${k}</button>`).join('');$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
+const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('finish').textContent=T(shoot.free&&!anyTake()?'Start screen':'Finish shoot');$('fmt').hidden=$('fmtn').hidden=!shoot.open;$('fmtn').textContent=T('Only a guide on the screen. The recording always keeps the whole picture.');$('fmt').innerHTML=Object.keys(RATIO).map(k=>`<button data-f="${k}" class="${k===shotNow().f?'on':''}">${lab(k)}</button>`).join('');$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
  $('rows').innerHTML=shoot.shots.map((x,i)=>`<button data-i="${i}" class="${i===shoot.i?'cur ':''}${x.done?'done':''}"><i></i><b>${esc(x.n)}${x.notes?`<em>${esc(x.notes)}</em>`:''}</b><small>${esc(setText(x))}${x.takes.length?'<br>'+esc(T('takes: {0}',x.takes.length)):''}</small></button>`).join('')};
 $('rows').onclick=e=>{const b=e.target.closest('button');if(b){setList(false);pick(+b.dataset.i)}};
 $('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();if(!v)return;const x=shotNow(),lastOpen=shoot.open&&shoot.shots[shoot.shots.length-1];if(lastOpen&&!lastOpen.takes.length&&/ \d+$/.test(lastOpen.n))lastOpen.n=v;else shoot.shots.push({id:nid(),n:v,fps:x.fps,f:x.f,takes:[],done:false,added:true});$('addn').value='';save();rows();bar();$('rows').scrollTop=1e6};

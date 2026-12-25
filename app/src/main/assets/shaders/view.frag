@@ -4,7 +4,6 @@ precision highp sampler3D;
 // The picture and every tool. The same file runs on the phone and in the browser test page.
 uniform sampler2D T;      // log picture, full range RGB
 uniform sampler3D L;      // the .cube LUT
-uniform vec2 px;          // size of one source pixel
 uniform int curve;        // log curve of the camera, see decode()
 uniform mat3 gam;         // camera gamut to Rec.709
 uniform float lutN;       // 0 = no LUT, else its size
@@ -13,7 +12,7 @@ uniform float fc, pk;     // how much false color / peaking is showing by itself
 uniform float clipC;      // code value where the camera clips
 uniform vec2 zo;          // centre of what is shown larger
 uniform float zm;         // how much larger, 1 = the whole picture
-uniform float sh;         // how sharp an edge must be for peaking
+uniform sampler2D K;      // the peaking marks, see mark.frag
 uniform vec4 M;           // which part of the camera's picture is shown, and how it is turned
 in vec2 q; out vec4 o;
 float dec(float x){
@@ -42,17 +41,6 @@ vec3 fcol(vec3 c){
   if(max(c.r,max(c.g,c.b))>=clipC)k=vec3(230,20,20);
   return k/255.*(.88+.24*dot(tone(c),vec3(.3333)));
 }
-// Sharp or only contrasty? The brightness step over one pixel is compared with the step over three. On a sharp edge they are alike, on a soft one the wide step is far larger, however strong the contrast is.
-float A(vec2 u){ return texture(T,u).a; }      // the display brightness, see in.frag
-float peak(vec2 u){
-  vec2 e=px*max(1.,.0008/px.x); float x=e.x, y=e.y, X=3.*x, Z=3.*y;
-  float tl=A(u+vec2(-x,-y)),tr=A(u+vec2(x,-y)),bl=A(u+vec2(-x,y)),br=A(u+vec2(x,y));
-  float nx=.25*(tr+br-tl-bl)+.5*(A(u+vec2(x,0))-A(u-vec2(x,0))), ny=.25*(bl+br-tl-tr)+.5*(A(u+vec2(0,y))-A(u-vec2(0,y)));
-  float wx=.25*(A(u+vec2(X,-y))+A(u+vec2(X,y))-A(u+vec2(-X,-y))-A(u+vec2(-X,y)))+.5*(A(u+vec2(X,0))-A(u-vec2(X,0)));
-  float wy=.25*(A(u+vec2(-x,Z))+A(u+vec2(x,Z))-A(u+vec2(-x,-Z))-A(u+vec2(x,-Z)))+.5*(A(u+vec2(0,Z))-A(u-vec2(0,Z)));
-  float n=sqrt(nx*nx+ny*ny), w=sqrt(wx*wx+wy*wy);
-  return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(w,n*.6+.0001));
-}
 void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;
   float m=B?mb:ma; vec2 u=q;
@@ -61,7 +49,7 @@ void main(){
   vec3 c=texture(T,u).rgb, k=look(c);
   float f=abs(m-1.)<.5?1.:(abs(m-2.)<.5?fc:0.), e=abs(m-3.)<.5?1.:(abs(m-2.)<.5?pk:0.);
   if(f>0.)k=mix(k,fcol(c),f);
-  if(e>0.)k=mix(k,vec3(1,0,0),peak(u)*e);
+  if(e>0.)k=mix(k,vec3(1,0,0),smoothstep(.25,.7,texture(K,u).r)*e);
   if(m<.5)k*=1.-.78*smoothstep(.46,.6,q.y);
   o=vec4(k,1);
 }

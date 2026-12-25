@@ -97,6 +97,8 @@ const WORDS={
 'Counted from when you stop. While you are still pulling they always stay.':['Compté à partir du moment où vous arrêtez. Tant que vous tournez, ils restent.','Conta a partir de quando para. Enquanto ainda está a ajustar, ficam sempre.','Se cuenta desde que paras. Mientras sigues ajustando, siempre se quedan.'],
 'Slide the focus the other way':['Glisser la mise au point dans l\'autre sens','Deslizar o foco no outro sentido','Deslizar el enfoque en el otro sentido'],
 'The phone is in control. Give it back':['Le téléphone commande. Rendre la main','O telemóvel tem o controlo. Devolver','El teléfono tiene el control. Devolverlo'],
+'Frame':['Cadre','Enquadramento','Encuadre'],'No frame':['Sans cadre','Sem guia','Sin guía'],
+'The camera sends exactly this frame, so there is nothing outside it.':['La caméra envoie exactement ce cadre, il n\'y a rien autour.','A câmara envia exatamente este enquadramento, não há nada fora dele.','La cámara envía exactamente este encuadre, no hay nada fuera.'],
 'Show the whole picture':['Voir toute l\'image','Ver a imagem toda','Ver toda la imagen'],
 'Fill with the frame':['Remplir avec le cadre','Encher com o enquadramento','Llenar con el encuadre'],
 'Slide up or down':['Glissez vers le haut ou le bas','Deslize para cima ou para baixo','Desliza arriba o abajo'],

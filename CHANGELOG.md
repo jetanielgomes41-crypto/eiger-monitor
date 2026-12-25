@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.6.0: the whole sensor, and peaking that ignores noise
+- The picture has the shape the camera sends. A camera that sends 3:2, the whole sensor, is shown whole, with the frame of the shot (16:9 too) on it and the rest dimmed. Before, every picture was treated as 16:9.
+- A button on the monitor changes the frame: 16:9, 9:16, 4:5, 1:1, 2.39 or none.
+- Fill with the frame is switched off again every time the app starts.
+- Peaking measures the noise of the picture and marks only what stands clear of it, and only what is nearly as sharp as the sharpest things in view.
+- The phone asks a Fujifilm camera for its live picture in the best quality.
+- The phone recording keeps the 3:2 shape as well.
+
 ## V1.5.0: true peaking, the whole picture, and sliders you can see
 - Peaking marks only what is sharp. Before, a strong contrast was marked even when it was soft. Settings has strict, normal and loose.
 - A format (9:16, 4:5, 1:1, 2.39) is a frame on the whole picture, with the rest dimmed. One button fills the screen with the frame instead. The recording always keeps the whole picture, as before, and the app now says so.
