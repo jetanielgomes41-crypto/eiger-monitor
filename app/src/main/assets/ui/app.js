@@ -26,7 +26,7 @@ const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted()
   const q=$('rec').style;q.right=v?'':Math.max(10,(rect.x-60)/2)+'px';const r2=$('ring2').style,under=h-rect.y-rect.h;r2.bottom=(v&&under>I.b+170?under-76:under+50)+'px';
   document.querySelector('.loc').style.aspectRatio=P;rails(w,h,v,room);EM.frame(rect.x/w,rect.y/h,rect.w/w,rect.h/h,v,turn,c[0],c[1],f[0],f[1],F);guide(A,F,cut);facing()};
 /* what to do with the phone, and the way to correct the picture by hand */
-let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&(turn%2||pillar||S.fill)&&S.turn!=='wide'&&seenVert!==key);$('frame').hidden=!(m&&!client&&!pillar);$('frame').textContent=shoot?(shotNow().f==='Full'?'':T('Frame')+' ')+lab(shotNow().f):'';$('fit').hidden=!(m&&!client&&!pillar&&Math.abs(whole()-F)>.01);$('fit').textContent=T(S.fill?'Show the whole picture':'Fill with the frame');$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
+let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&(turn%2||pillar||S.fill)&&S.turn!=='wide'&&seenVert!==key);$('frame').textContent=shoot?lab(shotNow().f):'';$('fit').hidden=!(m&&!client&&!pillar&&Math.abs(whole()-F)>.01);$('fit').textContent=T(S.fill?'Show the whole picture':'Fill with the frame');$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
 const goal={fc:0,pk:0},offT={};let raf=0,ft=0;
 /* up in 30 ms, away in 240 ms, whatever the screen's refresh rate */
 const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/30):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}$('key').classList.toggle('self',W.fc>.3&&cur===2);draw();if(more)raf=requestAnimationFrame(step)};
@@ -117,7 +117,7 @@ const iso=t=>{const d=new Date(t),p=(n,k=2)=>String(n).padStart(k,'0');return `$
 const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const PRE=[['Interview',25,'16:9'],['Reel',50,'9:16'],['B-roll',100,'16:9']];
-const setText=x=>x.fps?`${x.fps}p  ${x.f}`:x.f;
+const setText=x=>x.fps?`${x.fps}p  ${lab(x.f)}`:lab(x.f);
 const anyTake=()=>shoot.shots.some(x=>x.takes.length);
 const BIN='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M8 5V3h4v2M5 5.5l.8 12h8.4l.8-12M8.3 8.5v6M11.7 8.5v6"/></svg>';
 $('pres').innerHTML=PRE.map((p,i)=>`<button class="b" data-p="${i}">${esc(T(p[0]))}, ${p[1]}p${p[2]==='16:9'?'':', '+p[2]}</button>`).join('');
@@ -163,7 +163,7 @@ const check=()=>{const x=shotNow(),li=[];let ok=true;
  $('chkt').textContent=ok?T('Check the camera'):T('No picture yet');$('oks').innerHTML=li.map(l=>`<li class="${l[0]?'bad':''}">${esc(l[1])}</li>`).join('');
  $('chkok').textContent=ok?T('It is set'):T('Use the practice picture');$('chkno').textContent=T('Back');screen('chk')};
 $('chkok').onclick=()=>{if(!src.on){EM.practice(true);return}camFps=shotNow().fps;enter(T('Ready'))};$('chkno').onclick=()=>start();
-const bar=()=>{const x=shotNow(),k=shoot.shots.length;$('shot').textContent=(shoot.open?'':`${shoot.i+1} / ${k}   `)+x.n;$('set').textContent=setText(x)};
+const bar=()=>{const x=shotNow(),k=shoot.shots.length;$('shot').textContent=(shoot.open?'':`${shoot.i+1} / ${k}   `)+x.n;$('set').textContent=x.fps?x.fps+'p':''};
 const enter=m=>{shoot.started=true;screen('mon');cur=2;show(2);ticks();bar();say(m);need();layout();poke();save()};
 const need=()=>{const x=shotNow(),b=$('need'),real=src.on&&!src.sample;const at=cam.on&&cam.fps?cam.fps:camFps;b.hidden=!(real&&x.fps&&at&&at!==x.fps);b.textContent=T('Set the camera to {0}p',x.fps)};
 $('need').onclick=()=>{camFps=shotNow().fps;need()};$('idle').onclick=poke;$('snd').onclick=()=>$('snd').hidden=true;
