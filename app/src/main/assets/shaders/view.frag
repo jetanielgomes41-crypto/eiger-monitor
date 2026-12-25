@@ -51,12 +51,12 @@ float peak(vec2 u){
   float wx=.25*(A(u+vec2(X,-y))+A(u+vec2(X,y))-A(u+vec2(-X,-y))-A(u+vec2(-X,y)))+.5*(A(u+vec2(X,0))-A(u-vec2(X,0)));
   float wy=.25*(A(u+vec2(-x,Z))+A(u+vec2(x,Z))-A(u+vec2(-x,-Z))-A(u+vec2(x,-Z)))+.5*(A(u+vec2(0,Z))-A(u-vec2(0,Z)));
   float n=sqrt(nx*nx+ny*ny), w=sqrt(wx*wx+wy*wy);
-  return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(w,n*.6+.0001));
+  return smoothstep(.03,.066,n)*clamp((n/max(w,n*.6+.0001)-sh)*8.3,0.,1.);
 }
 void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;
   float m=B?mb:ma; vec2 u=q;
-  float g=m>3.5?max(2.5,zm):zm; if(g>1.){ vec2 z=clamp(zo,vec2(.5/g),vec2(1.-.5/g)); u=z+(q-.5)/g; }
+  float g=max(1.,zm); if(m>3.5) g=max(2.5,g); float gh=.5/g; vec2 z=vec2(clamp(zo.x,gh,1.-gh),clamp(zo.y,gh,1.-gh)); u=z+(q-.5)/g;
   u=.5+vec2(dot(M.xy,u-.5),dot(M.zw,u-.5));
   vec3 c=texture(T,u).rgb, k=look(c);
   float f=abs(m-1.)<.5?1.:(abs(m-2.)<.5?fc:0.), e=abs(m-3.)<.5?1.:(abs(m-2.)<.5?pk:0.);
