@@ -43,7 +43,7 @@ const go=i=>{if(i<0||i>4){bump(i<0?1:-1);return}if(i!==2)last=i;else if(cur!==2)
 const bump=d=>{const s=$('hud').style;s.transition='transform .14s';s.transform=`translateX(${d*14}px)`;setTimeout(()=>s.transform='',140);EM.buzz(12);say(T(TOOLS[cur]))};
 const guide=(A,F,cut)=>{const e=$('guide');if(!shoot||client||cut||mode!=='mon'||Math.abs(A-F)<.01){e.style.display='none';return}const s=F<A;e.className=s?'side':'';e.style.setProperty('--w',(s?1-F/A:1-A/F)/2*100+'%');e.style.display='block'};
 const setClient=c=>{client=c;$('hud').hidden=c;$('rec').hidden=c;$('logo').hidden=!c;$('logo').textContent=S.name||'';ring();calm();if(c)W.z=1;show(c?2:cur);layout()};
-const setList=o=>{open=o;if(o){calm();rows()}else $('addn').blur();layout();$('list').classList.toggle('on',o);if(o){const c=document.querySelector('#rows .cur');if(c)$('rows').scrollTop=c.offsetTop-$('rows').offsetTop-60}};
+const setList=o=>{open=o;if(o){calm();rows()}else $('addn').blur();layout();$('list').classList.toggle('on',o);document.body.classList.toggle('lo',o);if(o){const c=document.querySelector('#rows .cur');if(c)$('rows').scrollTop=c.offsetTop-$('rows').offsetTop-60}};
 const wipe=(n,p,d)=>{W.a=cur;W.b=n;W.p=p;W.d=d;const k=100-p*100;for(let i=0;i<5;i++){$('o'+i).classList.toggle('on',i===cur||i===n);$('o'+i).style.clipPath=i===n?(d>0?`inset(0 ${k}% 0 0)`:`inset(0 0 0 ${k}%)`):(d>0?`inset(0 0 0 ${p*100}%)`:`inset(0 ${p*100}% 0 0)`)}$('edge').style.display=p>0&&p<1?'block':'none';$('edge').style.left=(d>0?p*100:k)+'%';draw()};
 let wr=0;const glide=(n,from,to,d,done)=>{const t=performance.now(),f=x=>{const k=Math.min(1,Math.max(0,(x-t)/150));wipe(n,from+(to-from)*k,d);if(k<1)wr=requestAnimationFrame(f);else{wr=0;done()}};wr=requestAnimationFrame(f)};
 const flip=()=>go(cur===2?last:2);
@@ -88,8 +88,8 @@ const focusTap=(x,y)=>{const a=(x-rect.x)/rect.w,b=(y-rect.y)/rect.h;if(a<0||a>1
 /* ---------- the sliders for focus and exposure ----------
    Up is farther away or brighter. A slow finger moves the lens finely, a fast one takes it far. They are there only when the phone can really change something. */
 const can=k=>src.sample||(src.on&&(cam.on||!!(k?src.expo:src.lens))),railOff=[false,false];let railH=200,ctlT;
-const rails=(w,h,v,room)=>{const on=mode==='mon'&&!client&&!open&&!!shoot;[$('rf'),$('re')].forEach((e,k)=>{e.hidden=!(on&&can(k));e.classList.toggle('no',railOff[k]);const free=v?h-room-rect.y-rect.h:0,q=e.style,below=v&&free>190;const H=below?Math.min(300,free-24):Math.min(v?320:260,rect.h*.62);railH=H;$('pic').classList.toggle('under',!!below);q.height=H+'px';q.top=(below?rect.y+rect.h+(free-H)/2:rect.y+(rect.h-H)*(v?.6:.5))+'px';
-  q.left=(k?(!v&&rect.x>=200?rect.x+rect.w+4:rect.x+rect.w-62):!v&&rect.x-I.l>=66?rect.x-62:Math.max(I.l,rect.x)+4)+'px'})};
+const rails=(w,h,v,room)=>{const on=mode==='mon'&&!client&&!open&&!!shoot;[$('rf'),$('re')].forEach((e,k)=>{e.hidden=!(on&&can(k));e.classList.toggle('no',railOff[k]);const free=v?h-room-rect.y-rect.h:0,q=e.style,below=v&&free>130;const H=below?Math.min(300,free-24):Math.min(v?320:260,rect.h*.62);railH=H;$('pic').classList.toggle('under',!!below);q.height=H+'px';q.top=(below?rect.y+rect.h+(free-H)/2:rect.y+(rect.h-H)*(v?.6:.5))+'px';
+  q.left=(k?(!v&&rect.x>=200?rect.x+rect.w+4:Math.min(rect.x+rect.w-62,v?1e4:w-Math.max(10,(rect.x-60)/2)-128)):!v&&rect.x-I.l>=66?rect.x-62:Math.max(I.l,rect.x)+4)+'px'})};
 const pull=k=>{sl={k,v:0,q:0,far:0};dial(k,'',-1);if(src.sample){sl.f=+$('foc').value;sl.e=+$('exp').value;pop(k?'fc':'pk','');return}const r=src.on?EM.slide(k,0,0,S.slide||'auto'):'';if(r){sl=null;$('dial').hidden=true;tellWhy(r,true);return}pop(k?'fc':'pk','')};
 const pullTo=far=>{const v=sl.k?Math.round(far/24):far/railH*(S.flip?-1:1);if(sl.k&&v!==sl.v)EM.buzz(8);sl.v=v;if(src.sample){if(sl.k)$('exp').value=sl.e+v/3;else $('foc').value=sl.f+v*2.4;const f=+$('foc').value,e=+$('exp').value;EM.sample(f,e);dial(sl.k,sl.k?(e>0?'+':'')+e.toFixed(1)+' EV':'',sl.k?(e+3)/5:f/4)}else if(!sl.q)sl.q=requestAnimationFrame(()=>{if(sl){sl.q=0;EM.slide(sl.k,sl.v,1,'')}});pop(sl.k?'fc':'pk','')};
 const pullEnd=()=>{if(!sl)return;const o=sl;sl=null;if(o.q)cancelAnimationFrame(o.q);if(!src.sample)EM.slide(o.k,o.v,2,'');pop(o.k?'fc':'pk','');clearTimeout(dialT);dialT=setTimeout(()=>$('dial').hidden=true,1100)};
@@ -109,7 +109,7 @@ const ring=()=>{$('ring2').hidden=true};      /* the values of the practice pict
 $('foc').oninput=$('exp').oninput=()=>{poke();EM.sample(+$('foc').value,+$('exp').value)};
 /* ---------- shoots ---------- */
 const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett','newsh','media'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('dial').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
-const setListQuiet=()=>{open=false;$('list').classList.remove('on')};
+const setListQuiet=()=>{open=false;$('list').classList.remove('on');document.body.classList.remove('lo')};
 const shotNow=()=>shoot.shots[shoot.i]||shoot.shots[0];
 const save=()=>{if(shoot&&!(shoot.free&&!anyTake()))EM.save(JSON.stringify(shoot))};
 const iso=t=>{const d=new Date(t),p=(n,k=2)=>String(n).padStart(k,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(),3)}`};

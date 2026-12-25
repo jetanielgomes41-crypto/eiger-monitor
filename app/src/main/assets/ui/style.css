@@ -89,3 +89,4 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 .rail{position:fixed;width:58px;touch-action:none;display:grid;grid-template-rows:auto 1fr;justify-items:center;gap:5px;text-shadow:0 0 3px #000,0 0 3px #000;user-select:none}.rail b{font:700 13px/1.2 Cata,sans-serif;text-align:center}.rail i{width:30px;position:relative;background:repeating-linear-gradient(#fff 0 2px,#0000 2px 12px) 0 var(--at,0px);-webkit-mask:linear-gradient(#0000,#000 28% 72%,#0000);mask:linear-gradient(#0000,#000 28% 72%,#0000);filter:drop-shadow(0 0 1px #000);opacity:.75}
 .rail::after{content:"";position:absolute;left:9px;right:9px;top:calc(50% + 9px);height:3px;background:var(--r)}.rail.on i{opacity:1}.rail.on{background:#0007}.rail.no{opacity:.4}
 .v .under #dial,.v.v #pic.under #dial{top:calc(100% + 34px);width:58%}
+.v.lo .tl,.v.lo #turn{visibility:hidden}

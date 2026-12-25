@@ -26,7 +26,7 @@ def run(p,w,h,lang,full):
         m.up(); g.wait_for_timeout(480)
     T=lambda:g.evaluate("[...document.querySelectorAll('#ticks i')].findIndex(e=>e.classList.contains('on'))")
     def rec(ms=300):
-        r=g.locator('#rec').bounding_box(); g.mouse.move(r['x']+30,r['y']+30); g.mouse.down(); g.wait_for_timeout(1000); g.mouse.up(); g.wait_for_timeout(ms); assert g.is_visible('#roll'),'not rolling'
+        r=g.locator('#rec').bounding_box(); g.mouse.move(r['x']+30,r['y']+30); g.mouse.down(); g.wait_for_timeout(1000); g.mouse.up(); g.wait_for_timeout(ms); assert g.is_visible('#roll'),'not rolling '+g.evaluate("(document.elementFromPoint(%d,%d)||{}).id+' '+mode+' '+client"%(r['x']+30,r['y']+30))
     def setv(i,v): g.evaluate(f"(()=>{{const e=document.getElementById('{i}');e.value={v};e.dispatchEvent(new Event('input'))}})()")
     def eq(a,b,k):
         if a!=b: err.append((tag,k,a,b))
@@ -92,7 +92,7 @@ with P() as p:
     br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     for a in [(832,384,'en',True),(832,384,'pt',False),(832,384,'fr',False),(832,384,'es',False),(683,384,'fr',False),(960,600,'pt',False),(1280,720,'en',False),(384,832,'en',True),(384,832,'pt',False),(384,832,'fr',False),(384,832,'es',False),(360,640,'fr',False),(600,960,'pt',False)][int(os.environ.get('PART','0'))::int(os.environ.get('PARTS','1'))]:
         try: run(p,*a)
-        except Exception as e: err.append((a,repr(e)[:300]))
+        except Exception as e: err.append((a,repr(e)[:900],[x.lineno for x in __import__('traceback').extract_tb(e.__traceback__)]))
     br.close()
 print(n,'screens checked')
 for e in err: print('PROBLEM',e)
