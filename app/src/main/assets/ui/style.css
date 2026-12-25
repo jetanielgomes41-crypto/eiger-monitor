@@ -11,7 +11,7 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 :focus-visible{outline:2px solid #fff;outline-offset:-3px}
 #pic{position:fixed}.ov{position:absolute;inset:0;pointer-events:none;visibility:hidden}.ov.on{visibility:visible}
 .wl{position:absolute;left:0;right:0;border-top:1px dashed #fff8;font-size:13px;line-height:1;padding:3px 8px;text-align:right;text-shadow:0 0 3px #000;transform:translateY(100%)}
-.key{position:absolute;left:8px;top:50%;transform:translateY(-55%);font-size:13px;line-height:1.35;list-style:none;margin:0;padding:5px 8px 5px 6px;background:#000b}.key i{display:inline-block;width:10px;height:10px;margin-right:6px}
+.key{position:absolute;left:8px;top:50%;transform:translateY(-55%);font-size:13px;line-height:1.35;list-style:none;margin:0;padding:5px 8px 5px 6px;background:#000b}.key.self{visibility:visible}.key i{display:inline-block;width:10px;height:10px;margin-right:6px}
 .loc{position:absolute;right:10px;top:10px;width:15%;aspect-ratio:16/9;border:1px solid #fffa}.loc i{position:absolute;width:40%;height:40%;border:1px solid var(--r)}
 #edge{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;display:none}
 #guide{position:absolute;inset:0;pointer-events:none;display:none}#guide i{position:absolute;background:#0008}

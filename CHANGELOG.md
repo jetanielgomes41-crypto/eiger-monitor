@@ -4,6 +4,7 @@
 - Peaking marks only what is sharp. Before, a strong contrast was marked even when it was soft. Settings has strict, normal and loose.
 - A format (9:16, 4:5, 1:1, 2.39) is a frame on the whole picture, with the rest dimmed. One button fills the screen with the frame instead. The recording always keeps the whole picture, as before, and the app now says so.
 - Focus and exposure have their own sliders at the sides of the picture. They replace double tap and slide. A slow finger moves the lens finely, a fast one takes it far. They are shown only when the phone can really change something.
+- The color guide of False color also shows when false color comes up by itself.
 - Two fingers make the picture larger, up to 8 times, on every tool. One finger moves about, double tap goes in and out.
 - A tap focuses at once, and after a slide it brings autofocus back.
 - The camera connection is more patient with a lens that is still moving, asks for settings even when the camera does not list them, and Technical information shows the last things that were asked and answered.
