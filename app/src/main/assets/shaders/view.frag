@@ -11,7 +11,9 @@ uniform float lutN;       // 0 = no LUT, else its size
 uniform float ma, mb, p, d;  // tool A, tool B, wipe amount, wipe direction
 uniform float fc, pk;     // how much false color / peaking is showing by itself
 uniform float clipC;      // code value where the camera clips
-uniform vec2 zo;          // centre of the punch-in
+uniform vec2 zo;          // centre of what is shown larger
+uniform float zm;         // how much larger, 1 = the whole picture
+uniform float sh;         // how sharp an edge must be for peaking
 uniform vec4 M;           // which part of the camera's picture is shown, and how it is turned
 in vec2 q; out vec4 o;
 float dec(float x){
@@ -41,15 +43,18 @@ vec3 fcol(vec3 c){
   if(max(c.r,max(c.g,c.b))>=clipC)k=vec3(230,20,20);
   return k/255.*(.88+.24*dot(tone(c),vec3(.3333)));
 }
+// Sharp or only contrasty? The brightness step over one pixel is compared with the step over three. On a sharp edge they are alike, on a soft one the wide step is far larger, however strong the contrast is.
 float peak(vec2 u){
-  vec2 e=px*max(1.,.0008/px.x);
-  float a=Y(u-e),b=Y(u+vec2(0,-e.y)),c=Y(u+vec2(e.x,-e.y)),l=Y(u-vec2(e.x,0)),r=Y(u+vec2(e.x,0)),f=Y(u+vec2(-e.x,e.y)),h=Y(u+vec2(0,e.y)),i=Y(u+e);
-  return smoothstep(.17,.32,length(vec2(c+2.*r+i-a-2.*l-f,f+2.*h+i-a-2.*b-c)));
+  vec2 e=px*max(1.,.0008/px.x); vec2 a=vec2(0),b=vec2(0);
+  for(int i=-1;i<2;i++){ float w=i==0?.5:.25, t=float(i);
+    a+=w*vec2(Y(u+vec2(e.x,t*e.y))-Y(u+vec2(-e.x,t*e.y)), Y(u+vec2(t*e.x,e.y))-Y(u+vec2(t*e.x,-e.y)));
+    b+=w*vec2(Y(u+vec2(3.*e.x,t*e.y))-Y(u+vec2(-3.*e.x,t*e.y)), Y(u+vec2(t*e.x,3.*e.y))-Y(u+vec2(t*e.x,-3.*e.y))); }
+  float n=length(a); return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(length(b),n*.6+1e-4));
 }
 void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;
   float m=B?mb:ma; vec2 u=q;
-  if(m>3.5){ vec2 z=clamp(zo,vec2(.2),vec2(.8)); u=z+(q-.5)/2.5; }
+  float g=m>3.5?max(2.5,zm):zm; if(g>1.){ vec2 z=clamp(zo,vec2(.5/g),vec2(1.-.5/g)); u=z+(q-.5)/g; }
   u=.5+vec2(dot(M.xy,u-.5),dot(M.zw,u-.5));
   vec3 c=texture(T,u).rgb, k=look(c);
   float f=abs(m-1.)<.5?1.:(abs(m-2.)<.5?fc:0.), e=abs(m-3.)<.5?1.:(abs(m-2.)<.5?pk:0.);

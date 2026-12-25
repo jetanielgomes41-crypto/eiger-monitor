@@ -39,7 +39,7 @@ final class Ptp extends Thread {
     void end() { run = false; }
     /** A finger pulls the focus (0) or the exposure (1). Focus moves by parts of the picture's width, exposure by steps. */
     void slide(int kind, double v, int phase, String what) { if (phase == 0) { Slide s = new Slide(); s.kind = kind; s.v = v; s.what = what; slide = s; } else { Slide s = slide; if (s != null) { s.v = v; if (phase == 2) s.end = true; } } }
-    private static final class Slide { int kind, prop; volatile double v; volatile boolean end; String what; boolean ready, dead; long last; Desc d; int from; long[] list; }
+    private static final class Slide { int kind, prop; volatile double v; volatile boolean end; String what; boolean ready, dead; int no; long last; Desc d; int from; long[] list; }
     private volatile Slide slide; private volatile boolean wantPanel, wantBack; private final Queue<long[]> changes = new java.util.concurrent.ConcurrentLinkedQueue<>();
     void panel() { wantPanel = true; } void change(int prop, long v) { changes.add(new long[]{prop, v}); } void release() { wantBack = true; }
 
@@ -83,11 +83,17 @@ final class Ptp extends Thread {
     static Desc desc(byte[] d) { try { ByteBuffer b = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN); Desc o = new Desc(); b.getShort(); o.type = b.getShort() & 0xffff; if (o.type < 1 || o.type > 6) return null; o.rw = b.get() == 1; num(b, o.type); o.now = num(b, o.type); int f = b.get();
         if (f == 1) { o.lo = num(b, o.type); o.hi = num(b, o.type); o.step = Math.max(1, num(b, o.type)); } else if (f == 2) { int n = b.getShort() & 0xffff; TreeSet<Long> s = new TreeSet<>(); while (n-- > 0) s.add(num(b, o.type)); o.list = new long[s.size()]; int i = 0; for (long v : s) o.list[i++] = v; if (i > 0) { o.lo = o.list[0]; o.hi = o.list[i - 1]; } } return o; } catch (RuntimeException e) { return null; } }
     private static long num(ByteBuffer b, int type) { switch (type) { case 1: return b.get(); case 2: return b.get() & 255; case 3: return b.getShort(); case 4: return b.getShort() & 0xffff; case 5: return b.getInt(); default: return b.getInt() & 0xffffffffL; } }
-    private Desc read(int prop) throws IOException { if (!props.contains(prop)) return null; try { return desc(cmd(0x1014, prop)); } catch (Code e) { lastErr = e.getMessage(); return null; } }
-    private void write(int prop, int type, long v) throws IOException { int n = type < 3 ? 1 : type < 5 ? 2 : 4; byte[] b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte) (v >> 8 * i); try { cmd(0x1016, b, prop); } catch (Code e) { if (e.code == BUSY) { pause(25); cmd(0x1016, b, prop); } else if (takeOver()) cmd(0x1016, b, prop); else throw e; } }
+    /** the last things that were asked of the camera and what it said, for the technical information */
+    private final ArrayDeque<String> notes = new ArrayDeque<>(); private final long born = SystemClock.uptimeMillis();
+    private void note(String t) { synchronized (notes) { notes.add(String.format(Locale.ROOT, "%.1f %s", (SystemClock.uptimeMillis() - born) / 1000.0, t)); while (notes.size() > 40) notes.poll(); } }
+    /** Not every camera lists all it has, so it is asked even when a setting is missing from its list. */
+    private final Set<Integer> none = new HashSet<>();
+    private Desc read(int prop) throws IOException { if (none.contains(prop)) return null; try { byte[] b = cmd(0x1014, prop); Desc d = desc(b); note(String.format("read %04x %s", prop, d == null ? "? " + hex(b) : "type " + d.type + (d.rw ? "" : " locked") + " now " + d.now + (d.list.length > 0 ? ", " + d.list.length + " values" : "") + " " + d.lo + ".." + d.hi + " step " + d.step)); if (d != null) props.add(prop); return d; } catch (Code e) { lastErr = e.getMessage(); note(lastErr + String.format(" for %04x", prop)); if (!props.contains(prop)) none.add(prop); return null; } }
+    private void write(int prop, int type, long v) throws IOException { try { write1(prop, type, v); note(String.format("set %04x to %d", prop, v)); } catch (Code e) { note(String.format("set %04x to %d: %s", prop, v, e.getMessage())); throw e; } }
+    private void write1(int prop, int type, long v) throws IOException { int n = type < 3 ? 1 : type < 5 ? 2 : 4; byte[] b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte) (v >> 8 * i); try { cmd(0x1016, b, prop); } catch (Code e) { if (e.code == BUSY) { pause(25); cmd(0x1016, b, prop); } else if (takeOver()) cmd(0x1016, b, prop); else throw e; } }
     /** Some settings can only be changed while the phone is in control. The person sees that on the screen and can give it back. */
     private boolean takeOver() throws IOException { if (host || rolling || !props.contains(PRIORITY)) return false; try { if (get16(PRIORITY) != 1) return false; set16(PRIORITY, 2); host = kept = true; out.state(true, this, bat); return true; } catch (Code e) { lastErr = e.getMessage(); return false; } }
-    private int bat, focusMode;
+    private int bat, focusMode, autoMode;
     static String text(int prop, long v) { switch (prop) {
         case ISO: return v > 0 && v < 1 << 24 ? "ISO " + v : "ISO Auto"; case IRIS: return v > 0 && v < 0xFFFF ? "f/" + (v % 100 == 0 ? "" + v / 100 : v % 10 == 0 ? "" + v / 100 + "." + v / 10 % 10 : String.format(Locale.ROOT, "%.2f", v / 100.0)) : "Auto";
         case SHUTTER: return v <= 0 || v > 4000000000L ? "Auto" : v < 400000 ? "1/" + Math.round(1e6 / v) : String.format(Locale.ROOT, "%.1f s", v / 1e6); case BIAS: return String.format(Locale.ROOT, "%+.1f EV", v / 1000.0);
@@ -99,13 +105,14 @@ final class Ptp extends Thread {
             if (!s.ready) { s.ready = true; bad = s.kind == 0 ? lensReady(s) : exposureReady(s); if (!bad.isEmpty()) { s.dead = true; out.slid(s.kind, "", -1, bad); } }
             if (!s.dead) { bad = "The camera did not accept that."; long t; float at;
                 if (s.kind == 0) { t = s.d.now + Math.round(v * (s.d.hi - s.d.lo) * .6 / s.d.step) * s.d.step; t = Math.max(s.d.lo, Math.min(s.d.hi, t)); at = (float) (t - s.d.lo) / (s.d.hi - s.d.lo); } else { int i = Math.max(0, Math.min(s.list.length - 1, s.from + (int) Math.round(v))); t = s.list[i]; at = i / (float) (s.list.length - 1); }
-                if (t != s.last) { write(s.prop, s.d.type, t); s.last = t; vals.put(s.prop, "" + t); out.slid(s.kind, s.kind == 0 ? "" : text(s.prop, t), at, ""); } }
+                if (t != s.last) { try { write(s.prop, s.d.type, t); } catch (Code e) { if (e.code != BUSY && ++s.no > 2) throw e; lastErr = e.getMessage(); if (!end) return; pause(120); write(s.prop, s.d.type, t); }      // the lens may still be on its way: the next round sends the newest place
+                    s.last = t; vals.put(s.prop, "" + t); out.slid(s.kind, s.kind == 0 ? "" : text(s.prop, t), at, ""); } }
         } catch (Code e) { lastErr = e.getMessage(); s.dead = true; out.slid(s.kind, "", -1, bad); }
         if (end && slide == s) slide = null;
     }
     private String lensReady(Slide s) throws IOException {
-        s.prop = LENS; Desc m = read(FOCUS_MODE); if (!props.contains(LENS)) return "This camera does not let the phone move the lens.";
-        if (m != null && m.now != 1) { boolean can = m.rw && Arrays.binarySearch(m.list, 1) >= 0; if (!can && takeOver()) { m = read(FOCUS_MODE); can = m != null && (m.now == 1 || m.rw && Arrays.binarySearch(m.list, 1) >= 0); } if (!can) return "Set the focus on the camera to manual (M), then slide."; if (m.now != 1) write(FOCUS_MODE, m.type, 1); }
+        s.prop = LENS; Desc m = read(FOCUS_MODE);
+        if (m != null && m.now != 1) { boolean can = m.rw && Arrays.binarySearch(m.list, 1) >= 0; if (!can && takeOver()) { m = read(FOCUS_MODE); can = m != null && (m.now == 1 || m.rw && Arrays.binarySearch(m.list, 1) >= 0); } if (!can) return "Set the focus on the camera to manual (M), then slide."; if (m.now != 1) { write(FOCUS_MODE, m.type, 1); autoMode = (int) m.now; } }
         focusMode = 1; s.d = read(LENS); if ((s.d == null || !s.d.moves()) && takeOver()) s.d = read(LENS); if (s.d == null || !s.d.moves()) return "This camera does not let the phone move the lens."; s.last = s.d.now; return "";
     }
     private String exposureReady(Slide s) throws IOException {
@@ -131,11 +138,12 @@ final class Ptp extends Thread {
 
     private void focusNow(float[] t) throws IOException {
         int result = 2; try {
+            if (autoMode != 0) { try { set16(FOCUS_MODE, autoMode); focusMode = autoMode; } catch (Code e) { lastErr = e.getMessage(); } autoMode = 0; }      // sliding put the camera on manual, a touch wants autofocus again
             try { int[][] a = area(cmd(0x1014, AREA)); if (a != null) { String s = cell(a, t[0], t[1]); area = s + " of " + a[1][0] + ".." + a[2][0] + ", " + a[1][1] + ".." + a[2][1]; try { cmd(0x1016, str(s), AREA); } catch (Code e) { area += " refused"; lastErr = e.getMessage(); } } else area = "not readable"; } catch (Code e) { area = "none"; }
             int mode = 0x8001; try { mode = get16(0x500A); } catch (Code ignored) { }
             int on = mode == 1 ? 0xA000 : model.trim().equals("X-Pro2") ? 0x9100 : 0x9300, off = on == 0xA000 ? 6 : on == 0x9100 ? 1 : 5; if (!actions.contains(on) || !actions.contains(off)) { on = 0x200; off = 4; }
-            press(on); try { long end = SystemClock.uptimeMillis() + 2500; int s = 1; while (s == 1 && SystemClock.uptimeMillis() < end) { s = get16(0xD209); if (s == 1) { pause(15); if (live) frame(); } } result = s == 2 ? 1 : s == 3 ? 0 : 2; } catch (Code e) { result = 2; } finally { press(off); }
-        } catch (Code e) { lastErr = e.getMessage(); result = 0; } finally { if (!rolling && !kept) giveBack(); out.focused(result); }
+            press(on); try { long end = SystemClock.uptimeMillis() + 2500; int s = 1; while (s == 1 && SystemClock.uptimeMillis() < end) { s = get16(0xD209); if (s == 1) { pause(15); if (live) frame(); } } result = s == 2 ? 1 : s == 3 ? 0 : 2; note("focus at " + area + ", mode " + mode + ", status " + s); } catch (Code e) { result = 2; } finally { press(off); }
+        } catch (Code e) { lastErr = e.getMessage(); note("focus at " + area + ": " + lastErr); result = 0; } finally { if (!rolling && !kept) giveBack(); out.focused(result); }
     }
     private boolean rolling; private int polls;
     private void movieNow(boolean on) throws IOException {
@@ -179,5 +187,5 @@ final class Ptp extends Thread {
         finally { try { if (rolling) movieNow(false); if (live) cmd(0x1018, liveTx); giveBack(); cmd(0x1003); } catch (Exception ignored) { } c.close(); out.state(false, this, 0); }
     }
     boolean live() { return live; }
-    String info() { StringBuilder s = new StringBuilder("Camera: " + model + (live ? ", live picture, " + frames + " frames" + (byStore ? " from the store" : "") : ", no live picture") + (movie ? ", can record from here" : ", no record command listed") + (focus ? ", can focus from here" : ", no focus command listed") + (area.isEmpty() ? "" : ", focus point " + area) + "\nCommands:"); for (int o : ops) s.append(String.format(" %04x", o)); s.append("\nActions:"); for (int o : actions) s.append(String.format(" %x", o)); s.append("\nSettings:"); Set<Integer> all = new TreeSet<>(props); synchronized (vals) { all.addAll(vals.keySet()); for (int p : all) { String v = vals.get(p); s.append(String.format(" %04x", p)); if (v != null) s.append('=').append(v); } } if (!lastErr.isEmpty()) s.append("\nCamera message: ").append(lastErr); return s.toString(); }
+    String info() { StringBuilder s = new StringBuilder("Camera: " + model + (live ? ", live picture, " + frames + " frames" + (byStore ? " from the store" : "") : ", no live picture") + (movie ? ", can record from here" : ", no record command listed") + (focus ? ", can focus from here" : ", no focus command listed") + (area.isEmpty() ? "" : ", focus point " + area) + "\nCommands:"); for (int o : ops) s.append(String.format(" %04x", o)); s.append("\nActions:"); for (int o : actions) s.append(String.format(" %x", o)); s.append("\nSettings:"); Set<Integer> all = new TreeSet<>(props); synchronized (vals) { all.addAll(vals.keySet()); for (int p : all) { String v = vals.get(p); s.append(String.format(" %04x", p)); if (v != null) s.append('=').append(v); } } if (!lastErr.isEmpty()) s.append("\nCamera message: ").append(lastErr); synchronized (notes) { for (String t : notes) s.append("\n").append(t); } return s.toString(); }
 }

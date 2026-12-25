@@ -9,8 +9,9 @@ let ST=JSON.parse(EM.state()),S=ST.settings,shoot=null,mode='',client=false;
 let src=ST.source||{on:false},cam=ST.camera||{on:false};
 /* ---------- picture ---------- */
 let rect={x:0,y:0,w:1,h:1};
-const W={a:2,b:2,p:0,d:1,fc:0,pk:0,zx:.5,zy:.5};let gq=0;
-const draw=()=>{if(!gq)gq=requestAnimationFrame(()=>{gq=0;EM.gl(W.a,W.b,W.p,W.d,W.fc,W.pk,W.zx,W.zy)})};
+const W={a:2,b:2,p:0,d:1,fc:0,pk:0,zx:.5,zy:.5,z:1};let gq=0;
+const SHARP={strict:.56,normal:.47,loose:.4};
+const draw=()=>{if(!gq)gq=requestAnimationFrame(()=>{gq=0;EM.gl(W.a,W.b,W.p,W.d,W.fc,W.pk,W.zx,W.zy,W.z,SHARP[S.peak]||.47)})};
 /* The phone and the camera turn separately. "turn" is how many quarters the camera's picture must be turned to stand upright, "pillar" a camera that sends a vertical picture by itself. */
 let turn=0,pillar=false,I=Object.assign({l:0,t:0,r:0,b:0,k:0},ST.insets);
 const RATIO={'9:16':9/16,'4:5':.8,'1:1':1,'16:9':16/9,'2.39':2.39};
@@ -18,13 +19,13 @@ const tall=()=>innerHeight>innerWidth;
 const whole=()=>turn%2?9/16:16/9;                                               /* the shape of the full upright picture */
 const wanted=()=>{const r=RATIO[(shoot&&shotNow()||{}).f]||16/9;return r>1.7&&(turn%2||pillar)?9/16:r};   /* the shape of the finished shot */
 const crop=(A,F)=>F<A?[F/A,1]:[1,A/F];
-const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted(),cut=client||pillar||(v&&F<1.7),P=cut?F:A,c=cut?crop(A,F):[1,1],f=crop(A,F),b=document.body;b.classList.toggle('v',v);for(const k of'ltrbk')b.style.setProperty('--s'+k,I[k]+'px');
+const layout=()=>{const w=innerWidth,h=innerHeight,v=tall(),A=whole(),F=wanted(),cut=client||pillar||(!!S.fill&&Math.abs(A-F)>.01),P=cut?F:A,c=cut?crop(A,F):[1,1],f=crop(A,F),b=document.body;b.classList.toggle('v',v);for(const k of'ltrbk')b.style.setProperty('--s'+k,I[k]+'px');
   const top=v?I.t:0,room=v&&!client?I.b+82:v?I.b:0,H=h-top-room,k=Math.min(w/P,H);rect={w:k*P,h:k};rect.x=(w-rect.w)/2;rect.y=v?top+(H-rect.h)*(P>1.2?.42:.5):(h-rect.h)/2;
-  const s=$('pic').style;s.left=rect.x+'px';s.top=rect.y+'px';s.width=rect.w+'px';s.height=rect.h+'px';$('pic').classList.toggle('thin',!v&&rect.w<300);s.setProperty('--gap',rect.x-14-I.l+'px');
+  const s=$('pic').style;s.left=rect.x+'px';s.top=rect.y+'px';s.width=rect.w+'px';s.height=rect.h+'px';$('pic').classList.toggle('thin',!v&&rect.w<300);s.setProperty('--gap',rect.x-80-I.l+'px');
   const q=$('rec').style;q.right=v?'':Math.max(10,(rect.x-60)/2)+'px';const r2=$('ring2').style,under=h-rect.y-rect.h;r2.bottom=(v&&under>I.b+170?under-76:under+50)+'px';
-  document.querySelector('.loc').style.aspectRatio=P;EM.frame(rect.x/w,rect.y/h,rect.w/w,rect.h/h,v,turn,c[0],c[1],f[0],f[1],F);guide(A,F,cut);facing()};
+  document.querySelector('.loc').style.aspectRatio=P;rails(w,h,v,room);EM.frame(rect.x/w,rect.y/h,rect.w/w,rect.h/h,v,turn,c[0],c[1],f[0],f[1],F);guide(A,F,cut);facing()};
 /* what to do with the phone, and the way to correct the picture by hand */
-let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&S.turn!=='wide'&&seenVert!==key);$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
+let seenVert='',turnT;const facing=()=>{const F=wanted(),v=tall(),m=mode==='mon'&&shoot,key=turn+'/'+pillar+'/'+(shoot?shoot.i:'');$('vert').hidden=!(m&&F<.9&&!v&&(turn%2||pillar||S.fill)&&S.turn!=='wide'&&seenVert!==key);$('fit').hidden=!(m&&!client&&!pillar&&Math.abs(whole()-F)>.01);$('fit').textContent=T(S.fill?'Show the whole picture':'Fill with the frame');$('turn').hidden=!(m&&(turn||(v&&F<.9&&!pillar)));clearTimeout(turnT);turnT=setTimeout(()=>$('turn').hidden=true,7000)};
 const goal={fc:0,pk:0},offT={};let raf=0,ft=0;
 /* up in 30 ms, away in 240 ms, whatever the screen's refresh rate */
 const step=now=>{const dt=Math.min(120,Math.max(0,now-ft));ft=now;raf=0;let more=false;for(const k of['fc','pk'])if(goal[k]!==W[k]){W[k]=goal[k]>W[k]?Math.min(1,W[k]+dt/30):Math.max(0,W[k]-dt/240);more=more||W[k]!==goal[k]}draw();if(more)raf=requestAnimationFrame(step)};
@@ -37,51 +38,74 @@ const pop=(k,label,keep)=>{const n=performance.now();if(!S.auto&&!sl||client||op
 let cur=2,last=1,open=false,peek=false,rolling=false,tm,idleT,rt,rs=0,soundBad='',camFps=0;
 const say=t=>{$('name').textContent=t;$('name').style.opacity=1;clearTimeout(tm);tm=setTimeout(()=>$('name').style.opacity=0,1700)};
 const ticks=()=>[...$('ticks').children].forEach((e,k)=>e.classList.toggle('on',k===cur));
-const show=i=>{W.a=W.b=i;W.p=0;for(let k=0;k<5;k++){$('o'+k).classList.toggle('on',k===i);$('o'+k).style.clipPath=''}$('edge').style.display='none';draw()};
+const show=i=>{W.a=W.b=i;W.p=0;for(let k=0;k<5;k++){$('o'+k).classList.toggle('on',k===i);$('o'+k).style.clipPath=''}$('edge').style.display='none';lens();draw()};
 const go=i=>{if(i<0||i>4){bump(i<0?1:-1);return}if(i!==2)last=i;else if(cur!==2)last=cur;cur=i;show(i);ticks();say(T(TOOLS[i]))};
 const bump=d=>{const s=$('hud').style;s.transition='transform .14s';s.transform=`translateX(${d*14}px)`;setTimeout(()=>s.transform='',140);EM.buzz(12);say(T(TOOLS[cur]))};
 const guide=(A,F,cut)=>{const e=$('guide');if(!shoot||client||cut||mode!=='mon'||Math.abs(A-F)<.01){e.style.display='none';return}const s=F<A;e.className=s?'side':'';e.style.setProperty('--w',(s?1-F/A:1-A/F)/2*100+'%');e.style.display='block'};
-const setClient=c=>{client=c;$('hud').hidden=c;$('rec').hidden=c;$('logo').hidden=!c;$('logo').textContent=S.name||'';ring();calm();show(c?2:cur);layout()};
-const setList=o=>{open=o;if(o){calm();rows()}else $('addn').blur();$('list').classList.toggle('on',o);if(o){const c=document.querySelector('#rows .cur');if(c)$('rows').scrollTop=c.offsetTop-$('rows').offsetTop-60}};
+const setClient=c=>{client=c;$('hud').hidden=c;$('rec').hidden=c;$('logo').hidden=!c;$('logo').textContent=S.name||'';ring();calm();if(c)W.z=1;show(c?2:cur);layout()};
+const setList=o=>{open=o;if(o){calm();rows()}else $('addn').blur();layout();$('list').classList.toggle('on',o);if(o){const c=document.querySelector('#rows .cur');if(c)$('rows').scrollTop=c.offsetTop-$('rows').offsetTop-60}};
 const wipe=(n,p,d)=>{W.a=cur;W.b=n;W.p=p;W.d=d;const k=100-p*100;for(let i=0;i<5;i++){$('o'+i).classList.toggle('on',i===cur||i===n);$('o'+i).style.clipPath=i===n?(d>0?`inset(0 ${k}% 0 0)`:`inset(0 0 0 ${k}%)`):(d>0?`inset(0 0 0 ${p*100}%)`:`inset(0 ${p*100}% 0 0)`)}$('edge').style.display=p>0&&p<1?'block':'none';$('edge').style.left=(d>0?p*100:k)+'%';draw()};
 let wr=0;const glide=(n,from,to,d,done)=>{const t=performance.now(),f=x=>{const k=Math.min(1,Math.max(0,(x-t)/150));wipe(n,from+(to-from)*k,d);if(k<1)wr=requestAnimationFrame(f);else{wr=0;done()}};wr=requestAnimationFrame(f)};
 const flip=()=>go(cur===2?last:2);
-const zoomAt=(x,y)=>{W.zx=Math.min(.8,Math.max(.2,(x-rect.x)/rect.w));W.zy=Math.min(.8,Math.max(.2,(y-rect.y)/rect.h));$('loc').style.left=(W.zx-.2)*100+'%';$('loc').style.top=(W.zy-.2)*100+'%';draw()};
+/* ---------- larger ---------- zoom is what is on the screen now, Punch-in is never less than 2.5 times */
+const zoom=()=>cur===4&&!peek?Math.max(2.5,W.z):W.z,edgeOf=(v,z)=>Math.min(1-.5/z,Math.max(.5/z,v));
+const lens=()=>{const z=zoom(),k=100/z,L=document.querySelector('.loc');W.zx=edgeOf(W.zx,z);W.zy=edgeOf(W.zy,z);L.hidden=z<=1||client;const l=$('loc').style;l.width=l.height=k+'%';l.left=(W.zx*100-k/2)+'%';l.top=(W.zy*100-k/2)+'%';$('zl').hidden=W.z<=1;$('zl').textContent=W.z.toFixed(1)+'x';};
+/* a point of the screen as a place in the whole picture, 0..1 */
+const spot=(x,y)=>{const z=zoom();return [W.zx*(z>1)+.5*(z<=1)+((x-rect.x)/rect.w-.5)/z,W.zy*(z>1)+.5*(z<=1)+((y-rect.y)/rect.h-.5)/z]};
+const zoomAt=(x,y)=>{W.zx=(x-rect.x)/rect.w;W.zy=(y-rect.y)/rect.h;lens();draw()};
+const unzoom=()=>{W.z=1;lens();draw()};
 const poke=()=>{facing();$('idle').hidden=true;clearTimeout(idleT);if(mode==='mon'&&!rolling&&S.remind)idleT=setTimeout(()=>{if(mode==='mon'&&!rolling&&!open&&!client)$('idle').hidden=false},25000)};
-let s=null,tapT=0,tapP=null,hold,sl=null;
-const pd=e=>{if(mode!=='mon'||s||e.target.closest('button,#list,.scr,#ring2,#ask'))return;poke();if(open){setList(false);return}if(wr){cancelAnimationFrame(wr);wr=0;show(cur)}
- s={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId,ax:'',p:0,two:!client&&e.timeStamp-tapT<340&&tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<70};clearTimeout(hold);if(s.two){clearTimeout(zt);clearTimeout(aft);$('fbox').hidden=true}else hold=setTimeout(()=>{if(s&&!s.ax&&!client&&cur!==2){peek=true;show(2);say(T('Clean picture'))}},320)};
-const pm=e=>{if(!s||e.pointerId!==s.id||peek)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
- if(s.two){if(!s.ax){if(Math.hypot(dx,dy)<8)return;const hor=Math.abs(dx)>Math.abs(dy);s.ax='pull';s.hor=hor;s.x=e.clientX;s.y=e.clientY;pull(cur<2?1:cur>2?0:hor?0:1)}else if(sl)pullTo(s.hor?dx:-dy);return}
- if(!s.ax){if(Math.hypot(dx,dy)<10)return;s.ax=Math.abs(dx)>Math.abs(dy)?'x':'y';clearTimeout(hold)}
+/* ---------- fingers ----------
+   one finger: tap focuses, sideways changes the tool, up the shots, down the client view, holding shows the clean picture
+   two fingers: larger and smaller, and moving about. While it is larger one finger moves about too. Double tap: larger here, and back. */
+let s=null,tapT=0,tapP=null,hold,sl=null,two=null;const F2=new Map();
+const pd=e=>{if(mode!=='mon'||e.target.closest('button,#list,.scr,.rail,#ask'))return;F2.set(e.pointerId,[e.clientX,e.clientY]);
+ if(F2.size===2&&!client&&!open){clearTimeout(hold);clearTimeout(aft);tapT=0;$('fbox').hidden=true;if(wr){cancelAnimationFrame(wr);wr=0}s=null;peek=false;show(cur);const [a,b]=[...F2.values()],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;two={d:Math.max(20,Math.hypot(a[0]-b[0],a[1]-b[1])),z:zoom(),at:spot(mx,my)};return}
+ if(s||two)return;poke();if(open){setList(false);return}if(wr){cancelAnimationFrame(wr);wr=0;show(cur)}
+ s={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId,ax:'',p:0,zx:W.zx,zy:W.zy};clearTimeout(hold);hold=setTimeout(()=>{if(s&&!s.ax&&!client&&cur!==2){peek=true;show(2);say(T('Clean picture'))}},320)};
+const pm=e=>{if(F2.has(e.pointerId))F2.set(e.pointerId,[e.clientX,e.clientY]);
+ if(two){if(F2.size<2)return;const [a,b]=[...F2.values()],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,z=Math.min(8,Math.max(1,two.z*Math.hypot(a[0]-b[0],a[1]-b[1])/two.d));W.z=z<1.06?1:z;const k=zoom();W.zx=two.at[0]-((mx-rect.x)/rect.w-.5)/k;W.zy=two.at[1]-((my-rect.y)/rect.h-.5)/k;lens();draw();return}
+ if(!s||e.pointerId!==s.id||peek)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+ if(!s.ax){if(Math.hypot(dx,dy)<10)return;s.ax=W.z>1&&!client?'pan':Math.abs(dx)>Math.abs(dy)?'x':'y';clearTimeout(hold)}
+ if(s.ax==='pan'){const z=zoom();W.zx=s.zx-dx/rect.w/z;W.zy=s.zy-dy/rect.h/z;lens();draw();return}
  if(s.ax==='x'&&!client){const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){show(cur);return}s.p=Math.min(1,Math.abs(dx)/rect.w*1.5);wipe(n,s.p,d);say(T(TOOLS[n]))}};
-const pu=e=>{if(!s||e.pointerId!==s.id)return;clearTimeout(hold);const g=s,dx=e.clientX-g.x,dy=e.clientY-g.y,dt=Math.max(1,e.timeStamp-g.t),off=e.type==='pointercancel';s=null;
+const pu=e=>{F2.delete(e.pointerId);if(two){if(!F2.size)two=null;return}if(!s||e.pointerId!==s.id)return;clearTimeout(hold);const g=s,dx=e.clientX-g.x,dy=e.clientY-g.y,dt=Math.max(1,e.timeStamp-g.t),off=e.type==='pointercancel';s=null;
  if(peek){peek=false;show(cur);say(T(TOOLS[cur]));return}
- if(g.ax==='pull'){tapT=0;pullEnd();return}
+ if(g.ax==='pan')return;
  if(g.ax==='x'){if(client)return;const d=dx>0?1:-1,n=cur-d;if(n<0||n>4){bump(d);return}const yes=!off&&(Math.abs(dx)>rect.w*.25||(Math.abs(dx)>24&&Math.abs(dx)/dt>.35));glide(n,g.p,yes?1:0,d,()=>{if(yes)go(n);else{show(cur);say(T(TOOLS[cur]))}});return}
  if(off)return;if(g.ax==='y'){if(Math.abs(dy)<34||rolling)return;if(client){if(dy<0)setClient(false)}else if(dy<0)setList(true);else setClient(true);return}
- if(client)return;focusTap(e.clientX,e.clientY);const near=tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<60;
- if(e.timeStamp-tapT<320&&near){tapT=0;clearTimeout(zt);clearTimeout(aft);$('fbox').hidden=true;flip()}else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];if(cur===4){const p=tapP;clearTimeout(zt);zt=setTimeout(()=>{if(cur===4){const k=1/2.5;zoomAt(rect.x+rect.w*(W.zx+((p[0]-rect.x)/rect.w-.5)*k),rect.y+rect.h*(W.zy+((p[1]-rect.y)/rect.h-.5)*k))}},330)}}};let zt;
+ if(client)return;const near=tapP&&Math.hypot(e.clientX-tapP[0],e.clientY-tapP[1])<60;
+ if(e.timeStamp-tapT<320&&near){tapT=0;$('fbox').hidden=true;if(cur===4)go(2);else if(W.z>1)unzoom();else{const q=spot(e.clientX,e.clientY);W.z=2.5;W.zx=q[0];W.zy=q[1];lens();draw()}}
+ else{tapT=e.timeStamp;tapP=[e.clientX,e.clientY];focusTap(e.clientX,e.clientY)}};
 addEventListener('pointerdown',pd);addEventListener('pointermove',pm);addEventListener('pointerup',pu);addEventListener('pointercancel',pu);addEventListener('contextmenu',e=>e.preventDefault());
+$('zl').onclick=unzoom;$('fit').onclick=()=>{S.fill=!S.fill;EM.settings(JSON.stringify(S));W.z=1;lens();layout();poke()};
 /* ---------- touch to focus ---------- */
 let fT,aft,whyT=0;
 const tellWhy=(r,now)=>{if(r==='ask'){useFuji();return}const n=performance.now();if(!now&&n-whyT<15000)return;whyT=n;toast(T(r),7000)};
-const focusTap=(x,y)=>{const a=(x-rect.x)/rect.w,b=(y-rect.y)/rect.h;if(a<0||a>1||b<0||b>1||src.sample||!src.on)return;const f=$('fbox'),can=src.tap||cam.tap;clearTimeout(aft);
- if(can){f.className='';f.hidden=true;void f.offsetWidth;f.style.left=a*100+'%';f.style.top=b*100+'%';f.hidden=false;EM.buzz(12);clearTimeout(fT);fT=setTimeout(()=>f.hidden=true,3500)}
- aft=setTimeout(()=>{const r=EM.tap(a,b,cur===4);if(r){f.hidden=true;if(!rolling)tellWhy(r)}},230)};      /* a moment, because a second tap may follow */
-/* ---------- double tap and slide ----------
-   On Peaking and Punch-in the finger pulls the focus, on Waveform and False color the exposure.
-   On the clean picture sideways is focus, up and down is exposure. */
-const pull=k=>{sl={k,v:0,q:0};dial(k,'',-1);if(src.sample){sl.f=+$('foc').value;sl.e=+$('exp').value;pop(k?'fc':'pk','');return}const r=src.on?EM.slide(k,0,0,S.slide||'auto'):'';if(r){sl=null;$('dial').hidden=true;tellWhy(r,true);return}pop(k?'fc':'pk','')};
-const pullTo=px=>{if(S.flip&&!sl.k)px=-px;sl.v=sl.k?Math.round(px/34):px/rect.w;if(src.sample){if(sl.k)$('exp').value=sl.e+sl.v/3;else $('foc').value=sl.f+sl.v*2.4;const f=+$('foc').value,e=+$('exp').value;EM.sample(f,e);dial(sl.k,sl.k?(e>0?'+':'')+e.toFixed(1)+' EV':'',sl.k?(e+3)/5:f/4)}else if(!sl.q)sl.q=requestAnimationFrame(()=>{if(sl){sl.q=0;EM.slide(sl.k,sl.v,1,'')}});pop(sl.k?'fc':'pk','')};
+const focusTap=(x,y)=>{const a=(x-rect.x)/rect.w,b=(y-rect.y)/rect.h;if(a<0||a>1||b<0||b>1||src.sample||!src.on)return;const f=$('fbox'),[u,v]=spot(x,y);clearTimeout(aft);
+ const r=EM.tap(u,v,false);if(r){f.hidden=true;aft=setTimeout(()=>{if(!rolling)tellWhy(r)},340);return}      /* a second tap may follow */
+ f.className='';f.hidden=true;void f.offsetWidth;f.style.left=a*100+'%';f.style.top=b*100+'%';f.hidden=false;EM.buzz(12);clearTimeout(fT);fT=setTimeout(()=>f.hidden=true,3500)};
+/* ---------- the sliders for focus and exposure ----------
+   Up is farther away or brighter. A slow finger moves the lens finely, a fast one takes it far. They are there only when the phone can really change something. */
+const can=k=>src.sample||(src.on&&(cam.on||!!(k?src.expo:src.lens))),railOff=[false,false];let railH=200,ctlT;
+const rails=(w,h,v,room)=>{const on=mode==='mon'&&!client&&!open&&!!shoot;[$('rf'),$('re')].forEach((e,k)=>{e.hidden=!(on&&can(k));e.classList.toggle('no',railOff[k]);const free=v?h-room-rect.y-rect.h:0,q=e.style,below=v&&free>190;const H=below?Math.min(300,free-24):Math.min(v?320:260,rect.h*.62);railH=H;$('pic').classList.toggle('under',!!below);q.height=H+'px';q.top=(below?rect.y+rect.h+(free-H)/2:rect.y+(rect.h-H)*(v?.6:.5))+'px';
+  q.left=(k?(!v&&rect.x>=200?rect.x+rect.w+4:rect.x+rect.w-62):!v&&rect.x-I.l>=66?rect.x-62:Math.max(I.l,rect.x)+4)+'px'})};
+const pull=k=>{sl={k,v:0,q:0,far:0};dial(k,'',-1);if(src.sample){sl.f=+$('foc').value;sl.e=+$('exp').value;pop(k?'fc':'pk','');return}const r=src.on?EM.slide(k,0,0,S.slide||'auto'):'';if(r){sl=null;$('dial').hidden=true;tellWhy(r,true);return}pop(k?'fc':'pk','')};
+const pullTo=far=>{const v=sl.k?Math.round(far/24):far/railH*(S.flip?-1:1);if(sl.k&&v!==sl.v)EM.buzz(8);sl.v=v;if(src.sample){if(sl.k)$('exp').value=sl.e+v/3;else $('foc').value=sl.f+v*2.4;const f=+$('foc').value,e=+$('exp').value;EM.sample(f,e);dial(sl.k,sl.k?(e>0?'+':'')+e.toFixed(1)+' EV':'',sl.k?(e+3)/5:f/4)}else if(!sl.q)sl.q=requestAnimationFrame(()=>{if(sl){sl.q=0;EM.slide(sl.k,sl.v,1,'')}});pop(sl.k?'fc':'pk','')};
 const pullEnd=()=>{if(!sl)return;const o=sl;sl=null;if(o.q)cancelAnimationFrame(o.q);if(!src.sample)EM.slide(o.k,o.v,2,'');pop(o.k?'fc':'pk','');clearTimeout(dialT);dialT=setTimeout(()=>$('dial').hidden=true,1100)};
+[$('rf'),$('re')].forEach((e,k)=>{let g=null,at=0;e.onpointerdown=x=>{x.preventDefault();x.stopPropagation();if(g||sl||mode!=='mon')return;poke();try{e.setPointerCapture(x.pointerId)}catch{}g={id:x.pointerId,y:x.clientY,t:x.timeStamp,m:0,far:0,go:false};e.classList.add('on')};
+ e.onpointermove=x=>{if(!g||x.pointerId!==g.id)return;const d=g.y-x.clientY,ms=Math.max(1,x.timeStamp-g.t);if(!d)return;g.y=x.clientY;g.t=x.timeStamp;g.m+=Math.abs(d);if(!g.go){if(g.m<4)return;g.go=true;pull(k);railOff[k]=!sl;e.classList.toggle('no',!sl)}if(!sl||sl.k!==k)return;const v=Math.abs(d)/ms;g.far+=d*(k?1:Math.min(1.5,.35+v*1.3));at-=d;e.style.setProperty('--at',at%12+'px');pullTo(g.far)};
+ e.onpointerup=e.onpointercancel=x=>{if(!g||x.pointerId!==g.id)return;const went=g.go;g=null;e.classList.remove('on');if(went){if(sl&&sl.k===k)pullEnd()}else say(T('Slide up or down'))}});
+/* when the picture comes in but the phone cannot change anything, one line says so and explains */
+const control=()=>{const none=src.on&&!src.sample&&!can(0)&&!can(1);clearTimeout(ctlT);$('ctl').hidden=!none;if(none)ctlT=setTimeout(()=>$('ctl').hidden=true,12000)};
+$('ctl').onclick=()=>{$('ctl').hidden=true;const r=EM.reason();if(r)tellWhy(r,true)};
 let dialT;const dial=(k,t,at)=>{clearTimeout(dialT);$('dial').hidden=false;$('dn').textContent=T(k?'Exposure':'Focus');$('dt').textContent=t;$('dm').hidden=at<0;$('dm').style.left=at*100+'%';if(!sl)dialT=setTimeout(()=>$('dial').hidden=true,1100)};
 /* ---------- where a take is saved ---------- */
 const where=()=>src.rec&&cam.on&&cam.movie?['Phone and camera','Saving on the phone and in the camera']:src.rec?['Phone','Saving on the phone']:src.sample?['Practice','Practice, nothing is saved']:cam.on&&cam.movie?['Camera','Recording in the camera']:['Camera only','The phone saves nothing. Press record on the camera.'];
 const place=()=>{const w=where();$('where').textContent=T(w[0]);if(!rolling){$('rw').textContent=T(w[1]);$('rw').className=''}};
 const rwBad=t=>{$('rw').textContent=T(t);$('rw').className='bad';EM.buzz(200)};
 /* ---------- practice picture ---------- */
-const ring=()=>$('ring2').hidden=!(src.sample&&mode==='mon'&&!client);
+const ring=()=>{$('ring2').hidden=true};      /* the values of the practice picture; the sliders at the sides move them */
 $('foc').oninput=$('exp').oninput=()=>{poke();EM.sample(+$('foc').value,+$('exp').value)};
 /* ---------- shoots ---------- */
 const screen=n=>{mode=n;for(const i of['start','chk','take','wrap','sett','newsh','media'])$(i).hidden=i!==n;const m=n==='mon';$('hud').hidden=!m||rolling;$('fbox').hidden=true;$('dial').hidden=true;$('rec').hidden=!m;if(!m){clearTimeout(idleT);setListQuiet()}ring();place();EM.mode(n);layout()};
@@ -165,7 +189,7 @@ $('good').onclick=()=>{const x=shotNow(),k=x.takes[x.takes.length-1];if(k)k.good
 const pick=n=>{const was=shotNow().fps;shoot.i=n;const x=shotNow();if(!camFps)camFps=was;save();enter(x.n)};
 /* ---------- shotlist ---------- */
 const real=()=>shoot.shots.filter(x=>!(shoot.open&&!x.takes.length));
-const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('finish').textContent=T(shoot.free&&!anyTake()?'Start screen':'Finish shoot');$('fmt').hidden=!shoot.open;$('fmt').innerHTML=Object.keys(RATIO).map(k=>`<button data-f="${k}" class="${k===shotNow().f?'on':''}">${k}</button>`).join('');$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
+const rows=()=>{const n=shoot.shots.filter(x=>!x.done).length;$('finish').textContent=T(shoot.free&&!anyTake()?'Start screen':'Finish shoot');$('fmt').hidden=$('fmtn').hidden=!shoot.open;$('fmtn').textContent=T('Only a guide on the screen. The recording always keeps the whole picture.');$('fmt').innerHTML=Object.keys(RATIO).map(k=>`<button data-f="${k}" class="${k===shotNow().f?'on':''}">${k}</button>`).join('');$('left').textContent=shoot.open?shoot.project:n===1?T('1 shot to go'):n?T('{0} shots to go',n):T('Every shot is done');
  $('rows').innerHTML=shoot.shots.map((x,i)=>`<button data-i="${i}" class="${i===shoot.i?'cur ':''}${x.done?'done':''}"><i></i><b>${esc(x.n)}${x.notes?`<em>${esc(x.notes)}</em>`:''}</b><small>${esc(setText(x))}${x.takes.length?'<br>'+esc(T('takes: {0}',x.takes.length)):''}</small></button>`).join('')};
 $('rows').onclick=e=>{const b=e.target.closest('button');if(b){setList(false);pick(+b.dataset.i)}};
 $('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();if(!v)return;const x=shotNow(),lastOpen=shoot.open&&shoot.shots[shoot.shots.length-1];if(lastOpen&&!lastOpen.takes.length&&/ \d+$/.test(lastOpen.n))lastOpen.n=v;else shoot.shots.push({id:nid(),n:v,fps:x.fps,f:x.f,takes:[],done:false,added:true});$('addn').value='';save();rows();bar();$('rows').scrollTop=1e6};
@@ -190,7 +214,7 @@ const settings=()=>{const o=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>
  +f('Record on the phone','Automatic records when the picture comes straight from the camera by USB. Without a card in the camera this is the only copy.',sel('rec',[['auto',T('Automatic')],['on',T('Always')],['off',T('Never')]]))+f('After each take','The take is always saved on the phone first. A move removes it from the phone only when the copy on the drive is identical.',`<div class="row">${sel('after',[['none',T('Keep on the phone')],['copy',T('Also copy to a drive')],['move',T('Move to a drive')]])}<button class="b" id="drv">${esc(EM.driveName()?T('Drive: {0}',EM.driveName()):T('Choose a drive or folder'))}</button></div>`)
  +h('Camera')+`<div id="cam"></div>`+f('Fujifilm camera by USB','With the camera on USB TETHER SHOOTING AUTO: live picture, focus, exposure and, where the camera allows it, record. Fujifilm says that controlling a camera from other software can end its warranty.',tg('control'))
  +h('Tools')+f('Tools appear by themselves','Peaking when you focus or zoom, false color when you change the exposure.',tg('auto'))+f('How long they stay','Counted from when you stop. While you are still pulling they always stay.',sel('stay',[['short',T('Short')],['normal',T('Normal')],['long',T('Long')]]))
- +f('Double tap and slide changes','The exposure, when you slide on Waveform or False color, or up and down on the clean picture.',sel('slide',[['auto',T('Automatic')],['iso',T('ISO')],['iris',T('Aperture')],['bias',T('Exposure compensation')]]))+f('Slide the focus the other way','',tg('flip'))
+ +f('Peaking marks','Strict marks only the sharpest edges. Choose loose if a soft picture shows too little.',sel('peak',[['strict',T('Strict')],['normal',T('Normal')],['loose',T('Loose')]]))+f('The exposure slider changes','Automatic takes what the camera allows.',sel('slide',[['auto',T('Automatic')],['iso',T('ISO')],['iris',T('Aperture')],['bias',T('Exposure compensation')]]))+f('Slide the focus the other way','',tg('flip'))
  +h('Picture')+f('Your camera records in','',sel('curve',CURVES.map(c=>[c[0],T(c[1])])))+f('Look','A .cube file made for your log. Without one, the app makes a normal picture.',`<div class="row">${sel('lut',[['',T('Normal picture')]].concat(luts.map(x=>[x,x.replace(/\.cube$/i,'')])))}<button class="b" id="lutadd">${esc(T('Add a .cube file'))}</button></div>`)
  +f('HDMI range','Change this only if the picture looks washed out or too hard.',sel('range',[['auto',T('Automatic')],['limited',T('Limited')],['full',T('Full')]]))+f('Turn the screen with the phone','The app also notices when the camera is put on its side.',sel('turn',[['auto',T('Automatic')],['wide',T('Always horizontal')],['tall',T('Always vertical')]]))
  +h('App')+f('Remind me when I am not recording','',tg('remind'))+f('Watch the sound','Tells you after a take if the sound clipped or was missing.',tg('sound'))+f('Name in the client view','',`<input type="text" data-k="name" maxlength="40" value="${esc(S.name)}">`)
@@ -211,9 +235,9 @@ const srcText=()=>{$('src').textContent=src.sample?T('Practice picture'):src.on?
 const useFuji=()=>{if($('ask').hidden)ask(T('A Fujifilm camera is connected in tether mode. Use its live picture and control it from here? Fujifilm says that controlling a camera from other software can end its warranty.'),T('Use it'),()=>{S.control=true;EM.settings(JSON.stringify(S))})};
 /* ---------- what the phone tells us ---------- */
 window.EMev=(n,d)=>{switch(n){
- case 'source':{const was=src.on;if(was!==d.on)whyT=0;src=d;srcText();ring();place();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='start'&&!was&&d.on&&$('ask').hidden){monitor();break}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();if(shoot.free&&!anyTake()&&!rolling)start();toast(T('The picture is gone. Check the cable.'))}}break}
+ case 'source':{const was=src.on;if(was!==d.on)whyT=0;src=d;srcText();ring();place();railOff[0]=railOff[1]=false;if(was!==d.on||!d.on)unzoom();control();if(mode==='mon')layout();if(d.sample){$('foc').value=d.foc;$('exp').value=d.exp}if(mode==='start'&&!was&&d.on&&$('ask').hidden){monitor();break}if(mode==='chk'&&shoot)check();else if(mode==='mon'){need();if(was&&!d.on){if(rolling)recOff();if(shoot.free&&!anyTake()&&!rolling)start();toast(T('The picture is gone. Check the cable.'))}}break}
  case 'auto':if(!d.keep)poke();d.k==='exposure'?pop('fc',T('Exposure'),d.keep):pop('pk',T(d.k==='zoom'?'Zoom':'Focusing'),d.keep);break;
- case 'slid':if(d.error){if(sl)sl=null;$('dial').hidden=true;tellWhy(d.error,true)}else{dial(d.k,d.t,d.at);pop(d.k?'fc':'pk','')}break;
+ case 'slid':if(d.error){if(sl)sl=null;railOff[d.k]=true;$(d.k?'re':'rf').classList.add('no');$('dial').hidden=true;tellWhy(d.error,true)}else{dial(d.k,d.t,d.at);pop(d.k?'fc':'pk','')}break;
  case 'panel':if(mode==='sett')panel(d);break;
  case 'turn':if(S.turned!==false){const w=turn%2;turn=(turn+d.q)%4;seenVert='';layout();if(mode==='mon'&&!rolling&&w!==turn%2){poke();say(T(turn%2?'The camera is on its side':'The camera is upright'))}}break;
  case 'shape':pillar=d.v;seenVert='';layout();break;
@@ -226,7 +250,7 @@ window.EMev=(n,d)=>{switch(n){
  case 'removed':break;
  case 'drive':if(d.error)toast(T(d.error));else{toast(T('Drive: {0}',d.name||'?'));if(mode==='sett')settings();else if(mode==='media'){media();if(afterPick){const f=afterPick;afterPick=null;if(d.name)f()}}}break;
  case 'insets':I=d;layout();break;
- case 'camera':{const was=cam;cam=d;srcText();place();$('host').hidden=!d.host;if(mode==='sett'&&was.on!==d.on)panel(EM.panel()?null:false);if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
+ case 'camera':{const was=cam;cam=d;srcText();place();if(was.on!==d.on){railOff[0]=railOff[1]=false;control();if(mode==='mon')layout()}$('host').hidden=!d.host;if(mode==='sett'&&was.on!==d.on)panel(EM.panel()?null:false);if(mode==='chk'&&shoot&&(was.on!==d.on||was.fps!==d.fps))check();if(mode==='mon')need();if(d.rec!=null&&was.rec!==d.rec&&was.rec!=null){if(d.rec)recOn(true);else recOff(true)}break}
  case 'rec':if(mode==='mon')toggle();break;
  case 'sound':soundBad=soundBad||d.t;break;
  case 'pack':if(d.error)toast(T(d.error));else{if(rolling||(mode==='mon'&&!(shoot.free&&!anyTake())))toast(T('A new shoot arrived. You find it on the start screen.'));else openShoot(d.id)}break;
@@ -236,7 +260,7 @@ window.EMev=(n,d)=>{switch(n){
 const back=()=>{if(!$('ask').hidden){$('ask').hidden=true;return}if(rolling)return;if(open){setList(false);return}if(client){setClient(false);return}if(mode==='media'){$('mback').onclick();return}if(mode==='sett'){$('sback').onclick();return}if(mode==='mon'&&shoot.free&&!anyTake()){start();return}if(mode==='mon'){ask(T('Leave this shoot? Everything is saved.'),T('Leave'),start);return}if(mode==='take')return;if(mode==='start'){EM.quit();return}start()};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(mode==='mon'){const f={ArrowLeft:()=>client||rolling||go(cur-1),ArrowRight:()=>client||rolling||go(cur+1),ArrowUp:()=>client?setClient(false):rolling||setList(true),ArrowDown:()=>open?setList(false):rolling||setClient(true)}[e.key];if(f){e.preventDefault();poke();f()}}});
 /* fixed words */
-for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'New shoot',newb:'New shoot',nback:'Back',go:'Open the monitor',deltk:'Delete this take',tkb:'Takes',mt:'Takes',mback:'Back',mcopy:'Copy to a drive',mmove:'Move to a drive',msend:'Share',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',host:'The phone is in control. Give it back',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
+for(const [i,t] of Object.entries({wclip:'Clip',wgrey:'Mid grey',finish:'Finish shoot',close:'Close',addb:'Add',good:'Good, next shot',again:'Do it again',s1:'Your shoots',s2:'New shoot',newb:'New shoot',nback:'Back',go:'Open the monitor',deltk:'Delete this take',tkb:'Takes',mt:'Takes',mback:'Back',mcopy:'Copy to a drive',mmove:'Move to a drive',msend:'Share',qr:'Scan a QR code',multil:'Two cameras or separate sound',gear:'Settings',stt:'Settings',sback:'Done',back:'Keep shooting',new:'Start screen',vert:'Vertical shot. Turn the phone.',turn:'Turn the picture',idle:'Not recording',host:'The phone is in control. Give it back',rfl:'Focus',rel:'Exposure',ctl:'Picture only, no control',lf:'Focus ring',le:'Exposure dial'}))$(i).textContent=T(t);
 $('addn').placeholder=T('Add a shot');$('rec').setAttribute('aria-label',T('Record'));$('cog').setAttribute('aria-label',T('Settings'));
 $('key').innerHTML=[['#e61414','Clipped'],['#f5cd28','+3 stops'],['#ee8ca0','+1'],['#28a546','Mid grey'],['#1e82be','\u22123'],['#1c3eaa','\u22125']].map(k=>`<li><i style="background:${k[0]}"></i>${esc(T(k[1]))}</li>`).join('');
 const waveLines=()=>{const g={flog2c:.391,flog2:.391,flog:.4595,slog3:.4105,clog3:.3434,vlog:.4233,nlog:.3637,rec709:.4895}[S.curve]||.39;$('wgrey').style.bottom=g*52+'%';$('wclip').style.bottom=(EM.clip?EM.clip():.9)*52+'%'};

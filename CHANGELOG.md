@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.5.0: true peaking, the whole picture, and sliders you can see
+- Peaking marks only what is sharp. Before, a strong contrast was marked even when it was soft. Settings has strict, normal and loose.
+- A format (9:16, 4:5, 1:1, 2.39) is a frame on the whole picture, with the rest dimmed. One button fills the screen with the frame instead. The recording always keeps the whole picture, as before, and the app now says so.
+- Focus and exposure have their own sliders at the sides of the picture. They replace double tap and slide. A slow finger moves the lens finely, a fast one takes it far. They are shown only when the phone can really change something.
+- Two fingers make the picture larger, up to 8 times, on every tool. One finger moves about, double tap goes in and out.
+- A tap focuses at once, and after a slide it brings autofocus back.
+- The camera connection is more patient with a lens that is still moving, asks for settings even when the camera does not list them, and Technical information shows the last things that were asked and answered.
+
 ## V1.4.0: tools that keep up with you, and a finger on the lens
 - Focus pulls are noticed from coarse detail as well as fine, so a pull that begins very soft, a slow pull and a pull with the camera in the hand are seen while they happen. In the test pulls the soft ones were missed before and now take about a quarter of a second.
 - A tool stays for the whole time you are pulling. The time you choose in Settings begins after you stop.

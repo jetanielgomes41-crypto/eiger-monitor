@@ -27,7 +27,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Compat.window(getWindow()); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         shoots = new Shoots(getFilesDir()); luts().mkdirs(); usb = (UsbManager) getSystemService(USB_SERVICE); dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto").put("rec", "auto").put("stay", "normal").put("after", "none").put("slide", "auto").put("flip", false); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
+        set = new JSONObject(); try { set.put("curve", "flog2c").put("lut", "").put("auto", true).put("remind", true).put("sound", true).put("control", false).put("name", "EIGER VISUALS").put("range", "auto").put("turn", "auto").put("rec", "auto").put("stay", "normal").put("after", "none").put("slide", "auto").put("flip", false).put("fill", false).put("peak", "normal"); JSONObject s = new JSONObject(getPreferences(0).getString("settings", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); set.put(k, s.get(k)); } } catch (JSONException ignored) { }
         movies = new Movies(this, d -> ev("copy", d)); sound = new Sound((AudioManager) getSystemService(AUDIO_SERVICE), t -> ev("sound", obj("t", t)));
         eng = new Engine(this, this); eng.curve(set.optString("curve"), set.optString("range"));
         FrameLayout f = new FrameLayout(this); f.setBackgroundColor(Color.BLACK); SurfaceView v = new SurfaceView(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
@@ -57,7 +57,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
     /* ---------- messages to the page ---------- */
     static JSONObject obj(Object... kv) { JSONObject o = new JSONObject(); try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException ignored) { } return o; }
     void ev(String n, JSONObject d) { ui.post(() -> { String s = "EMev(" + JSONObject.quote(n) + "," + d.toString().replace("\u2028", " ").replace("\u2029", " ") + ")"; if (!ready) queue.add(s); else web.evaluateJavascript(s, null); }); }
-    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && lensHere(), "direct", ownCam || usbPicture); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
+    private JSONObject source() { JSONObject o = practice ? obj("on", true, "sample", true, "foc", eng.foc, "exp", eng.exp) : obj("on", live, "sample", false, "tap", (eng.camCan & 1L << 21) != 0 && lensHere(), "lens", lensHere() && eng.canSlide(0), "expo", lensHere() && eng.canSlide(1), "direct", ownCam || usbPicture); try { o.put("rec", phoneRec()).put("free", Math.round(free() / 1e8) / 10.0); } catch (JSONException ignored) { } return o; }
     private long free() { try { return new StatFs(Environment.getExternalStorageDirectory().getPath()).getAvailableBytes(); } catch (Exception e) { return Long.MAX_VALUE / 2; } }
     /** Automatic: the phone records when the picture comes straight from a camera that cannot be told to record. */
     private boolean phoneRec() { String r = set.optString("rec"); if (r.equals("on")) return true; if (r.equals("off") || practice) return false; Ptp p = ptp; return live && (ownCam || (usbPicture && (p == null || !p.movie))); }
@@ -153,7 +153,7 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public String state() { return obj("settings", set, "source", source(), "camera", camera(), "insets", insets(), "open", openId == null ? "" : openId, "lang", Locale.getDefault().getLanguage()).toString(); }
         @JavascriptInterface public void ready() { ui.post(() -> { ready = true; for (String s : queue) web.evaluateJavascript(s, null); queue.clear(); useLut(null); }); }
         @JavascriptInterface public void words(String j) { try { JSONObject o = new JSONObject(j); for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); words.put(k, o.getString(k)); } } catch (JSONException ignored) { } }
-        @JavascriptInterface public void gl(double a, double b, double p, double d, double fc, double pk, double x, double y) { eng.view((float) a, (float) b, (float) p, (float) d, (float) fc, (float) pk, (float) x, (float) y); }
+        @JavascriptInterface public void gl(double a, double b, double p, double d, double fc, double pk, double x, double y, double z, double sharp) { eng.view((float) a, (float) b, (float) p, (float) d, (float) fc, (float) pk, (float) x, (float) y, (float) z, (float) sharp); }
         @JavascriptInterface public void sample(double f, double e) { eng.sampleSet((float) f, (float) e); }
         @JavascriptInterface public void practice(boolean on) { ui.post(() -> { if (capDev != null) return; practice = on; eng.practice(on); ev("source", source()); }); }
         @JavascriptInterface public void frame(double x, double y, double w, double h, boolean tall, int turn, double cw, double ch, double fw, double fh, double a) { eng.frame((float) x, (float) y, (float) w, (float) h, tall, turn, (float) cw, (float) ch, (float) fw, (float) fh, (float) a); }
@@ -166,6 +166,8 @@ public class MainActivity extends Activity implements Engine.Out, Ptp.Out {
         @JavascriptInterface public void rec(boolean on, boolean fromCam, String name) { MainActivity.this.rec(on, fromCam, name); }
         @JavascriptInterface public String tap(double x, double y, boolean punched) { float[] p = eng.at((float) x, (float) y, punched); Ptp c = ptp; if (c != null && c.focusAt(p[0], p[1])) return ""; if (!lensHere() || (eng.camCan & 1L << 21) == 0) return why(); eng.focus(p[0], p[1]); ev("focus", obj("r", 2)); return ""; }
         /** what: 0 focus, 1 exposure. phase: 0 begin, 1 move, 2 end. Answers "" or why it cannot. */
+        /** why the phone cannot change the focus or the exposure now, empty when it can */
+        @JavascriptInterface public String reason() { return ptp != null || lensHere() && (eng.canSlide(0) || eng.canSlide(1)) ? "" : why(); }
         @JavascriptInterface public String slide(int what, double v, int phase, String which) { Ptp c = ptp; if (c != null) { c.slide(what, v, phase, which); return ""; } if (lensHere() && eng.canSlide(what)) { eng.slide(what, v, phase); return ""; } return why(); }
         @JavascriptInterface public boolean panel() { Ptp c = ptp; if (c == null) return false; c.panel(); return true; }
         @JavascriptInterface public void change(int prop, double v) { Ptp c = ptp; if (c != null) c.change(prop, (long) v); }

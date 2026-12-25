@@ -14,9 +14,9 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 .key{position:absolute;left:8px;top:50%;transform:translateY(-55%);font-size:13px;line-height:1.35;list-style:none;margin:0;padding:5px 8px 5px 6px;background:#000b}.key i{display:inline-block;width:10px;height:10px;margin-right:6px}
 .loc{position:absolute;right:10px;top:10px;width:15%;aspect-ratio:16/9;border:1px solid #fffa}.loc i{position:absolute;width:40%;height:40%;border:1px solid var(--r)}
 #edge{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;display:none}
-#guide{position:absolute;inset:0;pointer-events:none;display:none}#guide i{position:absolute;background:#000a}
-#guide i{left:0;right:0;height:var(--w)}#guide i:first-child{top:0;border-bottom:1px solid #fff9}#guide i:last-child{bottom:0;border-top:1px solid #fff9}
-#guide.side i{top:0;bottom:0;left:auto;right:auto;height:auto;width:var(--w);border:0}#guide.side i:first-child{left:0;border-right:1px solid #fff9}#guide.side i:last-child{right:0;border-left:1px solid #fff9}
+#guide{position:absolute;inset:0;pointer-events:none;display:none}#guide i{position:absolute;background:#0008}
+#guide i{left:0;right:0;height:var(--w)}#guide i:first-child{top:0;border-bottom:2px solid #fffd}#guide i:last-child{bottom:0;border-top:2px solid #fffd}
+#guide.side i{top:0;bottom:0;left:auto;right:auto;height:auto;width:var(--w);border:0}#guide.side i:first-child{left:0;border-right:2px solid #fffd}#guide.side i:last-child{right:0;border-left:2px solid #fffd}
 #hud{position:absolute;inset:0;pointer-events:none}#hud button{pointer-events:auto}
 .tl{position:absolute;left:8px;top:8px;display:grid;gap:6px;justify-items:start;max-width:42%}.pill{background:#000c;padding:4px 11px;min-height:36px;font-size:15px;line-height:1.2;text-align:left}.pill::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--r);margin-right:7px}
 #pos{position:absolute;top:8px;left:50%;transform:translateX(-50%);text-align:center}
@@ -54,7 +54,7 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:#000e;border:1px solid var(--d);padding:8px 16px;z-index:7;max-width:80vw}
 
 #turn{position:absolute;right:8px;top:8px;background:#000c;padding:4px 11px;min-height:36px;font-size:15px}
-#pic.thin .tl{left:auto;right:calc(100% + 10px);top:8px;max-width:none;width:min(230px,var(--gap));justify-items:end}#pic.thin #turn{right:calc(100% + 10px);top:auto;bottom:8px;max-width:var(--gap)}
+#pic.thin .tl{left:auto;right:calc(100% + 74px);top:8px;max-width:none;width:min(230px,var(--gap));justify-items:end}#pic.thin #turn{right:calc(100% + 74px);top:auto;bottom:8px;max-width:var(--gap)}
 #list{bottom:var(--sk,0px)}
 /* the phone is vertical */
 .v .tl,.v #turn{top:40px}.v .tl{max-width:56%}.v #turn{max-width:42%;text-align:left}
@@ -83,3 +83,9 @@ button,input,select{font:inherit;color:inherit}button{background:none;border:0;p
 #where{padding:7px 4px;margin-top:-4px;text-decoration:underline;text-decoration-color:#888;text-underline-offset:3px}.v #where{margin:0}.on #where{text-decoration:none}
 #sform h3{font:700 18px/1.25 Cata,sans-serif;margin:18px 0 6px}#sform h3:first-child{margin-top:0}#sform .now{color:var(--g);padding:0 0 8px}
 #toast{line-height:1.3}
+
+.pill.plain::before{display:none}#fmtn{padding:7px 14px 9px;font-size:14px;line-height:1.3;color:var(--g)}.loc{pointer-events:none}
+/* the two sliders: touch anywhere on one and move up or down */
+.rail{position:fixed;width:58px;touch-action:none;display:grid;grid-template-rows:auto 1fr;justify-items:center;gap:5px;text-shadow:0 0 3px #000,0 0 3px #000;user-select:none}.rail b{font:700 13px/1.2 Cata,sans-serif;text-align:center}.rail i{width:30px;position:relative;background:repeating-linear-gradient(#fff 0 2px,#0000 2px 12px) 0 var(--at,0px);-webkit-mask:linear-gradient(#0000,#000 28% 72%,#0000);mask:linear-gradient(#0000,#000 28% 72%,#0000);filter:drop-shadow(0 0 1px #000);opacity:.75}
+.rail::after{content:"";position:absolute;left:9px;right:9px;top:calc(50% + 9px);height:3px;background:var(--r)}.rail.on i{opacity:1}.rail.on{background:#0007}.rail.no{opacity:.4}
+.v .under #dial,.v.v #pic.under #dial{top:calc(100% + 34px);width:58%}
