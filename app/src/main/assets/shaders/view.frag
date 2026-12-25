@@ -43,12 +43,15 @@ vec3 fcol(vec3 c){
   return k/255.*(.88+.24*dot(tone(c),vec3(.3333)));
 }
 // Sharp or only contrasty? The brightness step over one pixel is compared with the step over three. On a sharp edge they are alike, on a soft one the wide step is far larger, however strong the contrast is.
+float A(vec2 u){ return texture(T,u).a; }      // the display brightness, see in.frag
 float peak(vec2 u){
-  vec2 e=px*max(1.,.0008/px.x), a=vec2(0), b=vec2(0);
-  for(int i=-1;i<2;i++){ float w=i==0?.5:.25; vec2 x=vec2(e.x,0), y=vec2(0,e.y), r=u+float(i)*y, c=u+float(i)*x;      // the alpha of T holds the display brightness, see in.frag
-    a+=w*vec2(texture(T,r+x).a-texture(T,r-x).a, texture(T,c+y).a-texture(T,c-y).a);
-    b+=w*vec2(texture(T,r+3.*x).a-texture(T,r-3.*x).a, texture(T,c+3.*y).a-texture(T,c-3.*y).a); }
-  float n=length(a); return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(length(b),n*.6+.0001));
+  vec2 e=px*max(1.,.0008/px.x); float x=e.x, y=e.y, X=3.*x, Z=3.*y;
+  float tl=A(u+vec2(-x,-y)),tr=A(u+vec2(x,-y)),bl=A(u+vec2(-x,y)),br=A(u+vec2(x,y));
+  float nx=.25*(tr+br-tl-bl)+.5*(A(u+vec2(x,0))-A(u-vec2(x,0))), ny=.25*(bl+br-tl-tr)+.5*(A(u+vec2(0,y))-A(u-vec2(0,y)));
+  float wx=.25*(A(u+vec2(X,-y))+A(u+vec2(X,y))-A(u+vec2(-X,-y))-A(u+vec2(-X,y)))+.5*(A(u+vec2(X,0))-A(u-vec2(X,0)));
+  float wy=.25*(A(u+vec2(-x,Z))+A(u+vec2(x,Z))-A(u+vec2(-x,-Z))-A(u+vec2(x,-Z)))+.5*(A(u+vec2(0,Z))-A(u-vec2(0,Z)));
+  float n=sqrt(nx*nx+ny*ny), w=sqrt(wx*wx+wy*wy);
+  return smoothstep(.03,.066,n)*smoothstep(sh,sh+.12,n/max(w,n*.6+.0001));
 }
 void main(){
   bool B=d>0. ? q.x<p : q.x>1.-p;
